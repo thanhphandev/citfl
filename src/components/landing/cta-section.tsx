@@ -10,17 +10,17 @@ export function CTASection() {
     <section className="px-4 py-20 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <motion.div
-          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 p-1 shadow-2xl"
+          className="relative overflow-hidden rounded-3xl bg-linear-to-br from-blue-600 via-purple-600 to-pink-600 p-1 shadow-2xl"
           initial={{ opacity: 0, y: 40 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.8 }}
         >
           {/* Inner Container */}
-          <div className="relative overflow-hidden rounded-[22px] bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 p-8 sm:p-12 lg:p-16">
+          <div className="relative overflow-hidden rounded-[22px] bg-linear-to-br from-blue-500 via-purple-500 to-pink-500 p-8 sm:p-12 lg:p-16">
             {/* Animated Background Pattern */}
             <div className="absolute inset-0 opacity-20">
-              <div className="absolute inset-0 bg-[linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] bg-[size:4rem_4rem]" />
+              <div className="absolute inset-0 bg-[linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] bg-size-[4rem_4rem]" />
             </div>
 
             {/* Floating Orbs */}
