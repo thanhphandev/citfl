@@ -2,13 +2,9 @@ import mongoose, { Document, Schema } from "mongoose";
 
 export interface ICategory extends Document {
   name: string;
+  category: string;
+  color: string;
   description?: string;
-  kpiId: Schema.Types.ObjectId;
-  phone?: string;
-  email?: string;
-  department?: string;
-  parentDepartmentId?: Schema.Types.ObjectId;
-  tasks: Schema.Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -16,25 +12,11 @@ export interface ICategory extends Document {
 const CategorySchema = new Schema<ICategory>(
   {
     name: { type: String, required: true },
+    category: { type: String, required: true }, // slug or unique identifier
+    color: { type: String, required: true, default: "#000000" },
     description: String,
-    kpiId: {
-      type: Schema.Types.ObjectId,
-      ref: "KPI",
-      required: true,
-    },
-    phone: String,
-    email: String,
-    department: String,
-    parentDepartmentId: {
-      type: Schema.Types.ObjectId,
-      ref: "Department",
-    },
-    tasks: [{ type: Schema.Types.ObjectId, ref: "Task" }],
   },
   { timestamps: true }
 );
-
-CategorySchema.index({ kpiId: 1 });
-CategorySchema.index({ parentDepartmentId: 1 });
 
 export const Category = mongoose.models.Category || mongoose.model<ICategory>("Category", CategorySchema);

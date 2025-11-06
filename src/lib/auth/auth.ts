@@ -1,10 +1,9 @@
 import { betterAuth } from "better-auth"
 import { mongodbAdapter } from "better-auth/adapters/mongodb"
 import { nextCookies } from "better-auth/next-js";
-import { client, db } from "./mongodb/client";
-import { oneTap, admin, twoFactor } from "better-auth/plugins";
+import { client, db } from "../mongodb/client";
+import { oneTap, admin } from "better-auth/plugins";
 import { manager, staff, ac, admin as adminRole } from "./permissions";
-import { requestPasswordReset } from '@/lib/auth-client';
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, {
@@ -37,7 +36,7 @@ export const auth = betterAuth({
       departmentId :{
         type: "string",
         required: false,
-        input: false
+        input: true
       },
       phone: {
         type: "string",
@@ -65,17 +64,7 @@ export const auth = betterAuth({
       },
       adminRoles: ["admin"],
       defaultRole: "staff"
-     }),
-     twoFactor({
-      otpOptions:{
-        async sendOTP({ user, otp }) {
-          // TODO: Implement OTP sending
-          console.log(`OTP for ${user.email}: ${otp}`)
-        }
-      },
-      skipVerificationOnEnable: true
-     })
-    ],
+     })],
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // 1 day

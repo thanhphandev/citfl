@@ -5,7 +5,7 @@ import { redirect} from "next/navigation"
 import { AnimatePresence } from "framer-motion"
 import {
   useSession,
-} from "@/lib/auth-client"
+} from "@/lib/auth/auth-client"
 import {
   Tabs,
   TabsList,
@@ -71,7 +71,7 @@ export default function ProfilePage() {
           )}
 
           {activeTab === "security" && (
-            <SecurityTab user={session?.user} />
+            <SecurityTab />
           )}
           
         </AnimatePresence>

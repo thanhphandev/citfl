@@ -21,16 +21,12 @@ import { TabsContent } from '@/components/ui/tabs'
 
 import {
     changePassword,
-} from '@/lib/auth-client'
+} from '@/lib/auth/auth-client'
 import { fadeIn } from '../utils/effect'
 import { ChangePasswordFormValues, changePasswordSchema } from '@/lib/validations/profile'
 import { toast } from 'sonner'
-import { User } from '@/lib/auth'
-import { TwoFactorManagement } from './two-factor-management'
 
-
-export default function SecurityTab({ user } : { user : User}) {
-    const isTwoFactorEnabled = Boolean(user?.twoFactorEnabled);
+export default function SecurityTab() {
     const passwordForm = useForm({
         resolver: zodResolver(changePasswordSchema),
         defaultValues: {
@@ -149,17 +145,6 @@ export default function SecurityTab({ user } : { user : User}) {
                             </div>
                         </form>
 
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Xác thực hai yếu tố (2FA)</CardTitle>
-                        <CardDescription>
-                            Thêm lớp bảo mật bổ sung cho tài khoản của bạn bằng xác thực hai yếu tố.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <TwoFactorManagement isEnabled={isTwoFactorEnabled}  />
                     </CardContent>
                 </Card>
             </motion.div>

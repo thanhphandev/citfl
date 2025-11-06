@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Lock, ArrowLeft, CheckCircle2, XCircle, Eye, EyeOff, Loader2, KeyRound, ShieldCheck } from "lucide-react";
+import { Lock, ArrowLeft, CheckCircle2, XCircle, Eye, EyeOff, Loader2, KeyRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -14,7 +14,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { resetPassword } from '@/lib/auth-client';
+import { resetPassword } from '@/lib/auth/auth-client';
 
 export default function ResetPasswordForm() {
     const router = useRouter();
@@ -30,7 +30,6 @@ export default function ResetPasswordForm() {
         register,
         handleSubmit,
         formState: { errors, isSubmitting },
-        watch,
     } = useForm<ResetPasswordFormData>({
         resolver: zodResolver(resetPasswordSchema),
         defaultValues: {
@@ -62,9 +61,10 @@ export default function ResetPasswordForm() {
                 newPassword: data.password,
             })
             toast.success("Mật khẩu của bạn đã được đặt lại thành công");
+            setIsSuccess(true);
             setTimeout(() => {
                 router.push('/login');
-            }, 1500)
+            }, 3000)
 
         } catch (error) {
             toast.error("Đã xảy ra lỗi. Vui lòng thử lại sau.");

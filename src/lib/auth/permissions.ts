@@ -26,3 +26,7 @@ export const admin = ac.newRole({
   ...adminAc.statements,
   ...manager.statements,
 })
+
+export type MutablePermissions = {
+  [K in keyof typeof ac.statements]?: (typeof ac.statements[K][number])[];
+};

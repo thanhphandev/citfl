@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react"
-import { inferAdditionalFields, oneTapClient, adminClient, twoFactorClient } from "better-auth/client/plugins";
+import { inferAdditionalFields, oneTapClient, adminClient } from "better-auth/client/plugins";
 import type { auth } from "./auth";
 import { ac, staff, manager, admin } from "./permissions";
 
@@ -19,8 +19,7 @@ export const authClient = createAuthClient({
                 manager,
                 admin
             }
-        }),
-    twoFactorClient()
+        })
   ]
 })
 
@@ -35,5 +34,4 @@ export const {
   oneTap,
   requestPasswordReset,
   resetPassword,
-  twoFactor
 } = authClient

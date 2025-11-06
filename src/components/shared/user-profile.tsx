@@ -12,9 +12,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { signOut, useSession } from '@/lib/auth-client';
+import { signOut, useSession } from '@/lib/auth/auth-client';
 import { Skeleton } from "@/components/ui/skeleton"
-import type { User as AuthUser } from "@/lib/auth"
+import type { User as AuthUser } from "@/lib/auth/auth"
 import { toast } from "sonner"
 import { ROLE_LABELS } from "@/constants/roles"
 

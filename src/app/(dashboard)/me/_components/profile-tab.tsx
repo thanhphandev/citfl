@@ -15,9 +15,9 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { TabsContent } from '@/components/ui/tabs'
 
-import { updateUser } from '@/lib/auth-client'
+import { updateUser } from '@/lib/auth/auth-client'
 import { fadeIn } from '../utils/effect'
-import { User } from '@/lib/auth'
+import { User } from '@/lib/auth/auth'
 import { ProfileFormValues, profileSchema } from '@/lib/validations/profile'
 import { uploadImage } from '@/lib/upload'
 import { ROLE_LABELS } from '@/constants/roles'
@@ -72,6 +72,7 @@ export default function ProfileTab({ user }: { user: User }) {
       await updateUser(payload)
       toast.success('Cập nhật thành công!', { id: toastId })
     } catch (err) {
+      console.error(err)
       toast.error('Cập nhật thất bại. Vui lòng thử lại!', { id: toastId })
     }
   })

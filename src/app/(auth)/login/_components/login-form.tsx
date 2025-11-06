@@ -23,7 +23,7 @@ import {
 import { loginSchema, type LoginFormData } from "@/lib/validations/auth"
 import { cn } from "@/lib/utils"
 import Image from "next/image"
-import { signIn } from "@/lib/auth-client"
+import { signIn } from "@/lib/auth/auth-client"
 import { Spinner } from "@/components/ui/spinner"
 import { useRouter, useSearchParams } from 'next/navigation'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -52,6 +52,19 @@ const LoginForm = () => {
         mode: "onBlur",
     })
 
+    const getSafeRedirect = (raw: string | null): string => {
+        if (!raw) return "/dashboard";
+        try {
+            const url = new URL(raw, window.location.origin);
+            const path = `${url.pathname}${url.search}${url.hash}`;
+            if (path.startsWith("/")) return path;
+        } catch {
+            // raw might be a relative path like "/x" (valid) or something malformed
+            if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
+        }
+        return "/dashboard";
+    }
+
     const onSubmit = async (data: LoginFormData) => {
         setIsLoading(true)
         setError(null)
@@ -67,9 +80,10 @@ const LoginForm = () => {
                 } else {
                     setError(result.error.message || "Đăng nhập thất bại. Vui lòng thử lại.")
                 }
-            } else {
-                router.push("/dashboard")
+                return;
             }
+            const callbackUrl = getSafeRedirect(searchParams.get('redirect_url'));
+            router.replace(callbackUrl)
         } catch (error) {
             console.error("Login error:", error)
             setError("Có lỗi xảy ra. Vui lòng thử lại.")
@@ -82,9 +96,11 @@ const LoginForm = () => {
         setIsGoogleLoading(true)
         setError(null)
         try {
+            const path = getSafeRedirect(searchParams.get('redirect_url'))
+            const callbackURL = new URL(path, window.location.origin).toString()
             await signIn.social({
                 provider: "google",
-                callbackURL: "/dashboard",
+                callbackURL,
             })
         } catch (error) {
             console.error("Google login error:", error)

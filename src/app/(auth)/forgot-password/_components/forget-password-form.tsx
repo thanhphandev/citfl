@@ -2,7 +2,6 @@
 
 import React, { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { motion } from "framer-motion"
@@ -31,10 +30,9 @@ import {
     forgotPasswordSchema,
     type ForgotPasswordFormData,
 } from "@/lib/validations/auth"
-import { requestPasswordReset } from "@/lib/auth-client"
+import { requestPasswordReset } from "@/lib/auth/auth-client"
 
 export default function ForgetPasswordForm() {
-    const router = useRouter()
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [emailSent, setEmailSent] = useState<string | null>(null)
 
