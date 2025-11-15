@@ -6,7 +6,7 @@ export interface IDepartment extends Document {
   description?: string;
   parentId?: Schema.Types.ObjectId;
   headId?: Schema.Types.ObjectId;
-  ancestors: Schema.Types.ObjectId[];
+  ancestors: mongoose.Schema.Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,5 +29,5 @@ const DepartmentSchema = new Schema<IDepartment>(
   { timestamps: true }
 );
 
-DepartmentSchema.index({ parentDepartmentId: 1 });
+DepartmentSchema.index({ parentId: 1 });
 export const Department = mongoose.models.Department || mongoose.model<IDepartment>("Department", DepartmentSchema);

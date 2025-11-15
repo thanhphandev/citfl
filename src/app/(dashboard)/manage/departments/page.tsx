@@ -1,23 +1,25 @@
-import { Button } from '@/components/ui/button'
-import { Plus } from 'lucide-react'
-import React from 'react'
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { checkPermission } from '@/lib/auth-helper';
+import { DepartmentClient } from './_components/department-client';
+import { DepartmentSkeleton } from './_components/department-skeleton';
 
-const DepartmentPage = () => {
+/**
+ * Server-side department management page with permission checking
+ * Only users with department:read permission can access this page
+ */
+export default async function DepartmentsPage() {
+  // Server-side permission check to prevent unauthorized access
+  const permissionCheck = await checkPermission({ department: ["read"] });
+  
+  if (!permissionCheck.success) {
+    // Redirect unauthorized users - no client-side UI is rendered for them
+    redirect('/dashboard');
+  }
+  
   return (
-    <div className=''>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Quản lý Phòng Ban</h1>
-          <p className="text-muted-foreground mt-1">Danh sách tất cả phòng ban</p>
-        </div>
-        <Button>
-          <Plus className="w-4 h-4 mr-2" />
-          Tạo phòng ban mới
-        </Button>
-      </div>
-        
-    </div>
-  )
+    <Suspense fallback={<DepartmentSkeleton />}>
+      <DepartmentClient />
+    </Suspense>
+  );
 }
-
-export default DepartmentPage

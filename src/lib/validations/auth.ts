@@ -17,7 +17,7 @@ export const forgotPasswordSchema = z.object({
     .email("Email không hợp lệ")
     .refine(
       (email) => email.endsWith("@student.agu.edu.vn") || email.endsWith("@teacher.agu.edu.vn"),
-      "Vui lòng sử dụng email AGU (@agu.edu.vn) để đăng nhập",
+      "Vui lòng sử dụng email AGU (@agu.edu.vn) để đặt lại mật khẩu",
     ),
 });
 

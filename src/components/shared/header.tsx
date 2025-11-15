@@ -4,7 +4,6 @@ import React from "react";
 import { SidebarTrigger } from "../ui/sidebar";
 import { Button } from "../ui/button";
 import { Command, Search } from "lucide-react";
-import { UserProfile } from "./user-profile";
 import { ThemeToggle } from "./theme-toggle";
 import { useSearch } from "@/hooks/use-search";
 import { GlobalSearch } from "@/components/shared/global-search";
@@ -36,7 +35,6 @@ export default function Header() {
         </div>
         <div className="flex items-center gap-2 md:gap-3">
           <ThemeToggle />
-          <UserProfile />
         </div>
       </div>
 

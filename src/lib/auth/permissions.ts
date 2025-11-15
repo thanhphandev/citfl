@@ -18,13 +18,14 @@ export const staff = ac.newRole({
 
 export const manager = ac.newRole({
   ...staff.statements,
-  department: ["create", "update"],
+  department: ["create", "update", "read"],
   kpi: ["create", "update", "approve"],
 })
 
 export const admin = ac.newRole({
   ...adminAc.statements,
   ...manager.statements,
+  department: ["create", "read", "update", "delete"],
 })
 
 export type MutablePermissions = {

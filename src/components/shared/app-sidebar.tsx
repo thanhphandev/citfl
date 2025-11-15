@@ -27,7 +27,16 @@ import {
 import Link from "next/link";
 import { UserProfile } from "./user-profile";
 import Image from "next/image";
-import { useSession } from "@/lib/auth/auth-client";
+import type { User as AuthUser } from "@/lib/auth/auth";
+
+interface AppSidebarProps {
+  user: AuthUser;
+  name: string;
+  email: string;
+  role: string;
+  avatarUrl?: string;
+  currentRole: "staff" | "manager" | "admin";
+}
 
 type NavItem = {
   href: string;
@@ -68,10 +77,12 @@ const navSections: NavSection[] = [
   },
 ];
 
-export function AppSidebar() {
+/**
+ * Client component for sidebar navigation
+ * Receives user data and role from server component for security
+ */
+export function AppSidebar({ user, name, email, role, avatarUrl, currentRole }: AppSidebarProps) {
   const pathname = usePathname();
-  const { data: session } = useSession();
-  const currentRole = (session?.user as { role?: "staff" | "manager" | "admin" } | undefined)?.role || "staff";
 
   const filterByRole = (items: NavItem[]) =>
     items.filter((item) => !item.roles || item.roles.includes(currentRole));
@@ -80,7 +91,15 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="border-b px-4 py-6">
         <div className="flex items-center gap-3">
-          <Image src="/logo.png" alt="Logo" width={60} height={60} className="rounded-md" />
+          <Image
+            src="/logo.png"
+            alt="Logo"
+            width={60}
+            height={60}
+            className="rounded-md"
+            // Avoid Next.js warning when CSS changes one dimension by maintaining aspect ratio explicitly
+            style={{ width: "auto", height: "auto" }}
+          />
           <div className="flex flex-col">
             <span className="text-base leading-none font-semibold">Hệ thống quản lý KPI</span>
             <span className="text-muted-foreground mt-1 text-xs">CITFL Management</span>
@@ -120,7 +139,12 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="mt-auto border-t p-4">
-        <UserProfile />
+        <UserProfile
+          name={name}
+          email={email}
+          role={role}
+          avatarUrl={avatarUrl}
+        />
       </SidebarFooter>
     </Sidebar>
   );

@@ -20,7 +20,7 @@ const UserSchema = new Schema<IUser>(
     password: String,
     departmentId: { type: Schema.Types.ObjectId, ref: "Department" }
   },
-  { timestamps: true }
+  { timestamps: true, collection: 'user' }
 );
 
 export const User = mongoose.models.User || model<IUser>("User", UserSchema);
