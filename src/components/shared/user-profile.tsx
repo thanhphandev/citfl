@@ -13,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { signOut } from '@/lib/auth/auth-client';
-import type { User as AuthUser } from "@/lib/auth/auth"
 import { toast } from "sonner"
 
 interface UserProfileProps {

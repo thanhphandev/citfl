@@ -38,7 +38,6 @@ const DashboardLayout = async ({ children }: { children: React.ReactNode }) => {
     <SidebarProvider>
       <div className="bg-background flex h-screen w-full">
         <AppSidebar
-          user={authUser}
           name={name}
           email={email}
           role={role}

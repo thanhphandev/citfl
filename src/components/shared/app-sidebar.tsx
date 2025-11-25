@@ -27,10 +27,8 @@ import {
 import Link from "next/link";
 import { UserProfile } from "./user-profile";
 import Image from "next/image";
-import type { User as AuthUser } from "@/lib/auth/auth";
 
 interface AppSidebarProps {
-  user: AuthUser;
   name: string;
   email: string;
   role: string;
@@ -81,7 +79,7 @@ const navSections: NavSection[] = [
  * Client component for sidebar navigation
  * Receives user data and role from server component for security
  */
-export function AppSidebar({ user, name, email, role, avatarUrl, currentRole }: AppSidebarProps) {
+export function AppSidebar({ name, email, role, avatarUrl, currentRole }: AppSidebarProps) {
   const pathname = usePathname();
 
   const filterByRole = (items: NavItem[]) =>

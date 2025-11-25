@@ -1,5 +1,4 @@
 import type { IDepartment } from "@/models/Department";
-import type { IUser } from "@/models/User";
 
 /**
  * Base department type from database (unpopulated)
