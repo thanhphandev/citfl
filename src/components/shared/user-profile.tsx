@@ -12,15 +12,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { signOut, useSession } from '@/lib/auth-client';
-import { Skeleton } from "@/components/ui/skeleton"
-import type { User as AuthUser } from "@/lib/auth"
+import { signOut } from '@/lib/auth/auth-client';
 import { toast } from "sonner"
-import { ROLE_LABELS } from "@/constants/roles"
 
-export function UserProfile() {
+interface UserProfileProps {
+  name: string;
+  email: string;
+  role: string;
+  avatarUrl?: string;
+}
+
+/**
+ * Client component for user profile dropdown
+ * Receives user data from server component for security
+ */
+export function UserProfile({ name, email, role, avatarUrl }: UserProfileProps) {
   const router = useRouter()
-  const { isPending, data: user } = useSession();
   const handleLogout = async () => {
     const toastId = toast.loading("Đang đăng xuất...");
 
@@ -35,33 +42,8 @@ export function UserProfile() {
     }
   };
 
-  if (isPending) {
-    return (
-      <div className="flex items-center gap-3 p-2">
-        <Skeleton className="h-9 w-9 rounded-full" />
-        <div className="hidden flex-col gap-1 md:flex">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-3 w-16" />
-        </div>
-      </div>
-    )
-  }
-
-  if (!user || !user.user) {
-    return null
-  }
-
-  const authUser = user.user as AuthUser
-  const name = authUser.name || "User"
-  const email = authUser.email || ""
-  const role =
-    (authUser.role ? ROLE_LABELS[authUser.role] : undefined) ||
-    authUser.role ||
-    "staff"
-  const avatarUrl = authUser.image || undefined
-
   // Lấy chữ cái đầu của tên để làm fallback cho Avatar
-  const fallbackText = name.split(" ").pop()?.charAt(0).toUpperCase() || "U"
+  const fallbackText = name?.split(" ").pop()?.charAt(0).toUpperCase() || "U"
 
   return (
     <DropdownMenu>

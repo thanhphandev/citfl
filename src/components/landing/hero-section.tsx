@@ -5,18 +5,14 @@ import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
-  Sparkles,
-  Star,
   TrendingUp,
   Users,
   Target,
   BarChart3,
-  Zap,
   Activity,
   Award,
   Gauge,
   LineChart,
-  PieChart,
   Brain,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";

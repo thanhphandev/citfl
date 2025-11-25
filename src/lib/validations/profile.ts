@@ -53,36 +53,3 @@ export const changePasswordSchema = z
   })
 
 export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>
-
-export const setPasswordSchema = z
-  .object({
-    newPassword: z.string().min(8, "Mật khẩu mới phải có ít nhất 8 ký tự"),
-    confirmNewPassword: z
-      .string()
-      .min(1, "Vui lòng nhập lại mật khẩu"),
-  })
-  .superRefine((data, ctx) => {
-    if (data.newPassword !== data.confirmNewPassword) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["confirmNewPassword"],
-        message: "Mật khẩu xác nhận không khớp",
-      })
-    }
-  })
-
-export type SetPasswordFormValues = z.infer<typeof setPasswordSchema>
-
-export const createDeleteAccountSchema = (email: string) =>
-  z.object({
-    confirmation: z
-      .string()
-      .trim()
-      .min(1, "Vui lòng nhập email để xác nhận")
-      .refine((value) => value === email, {
-        message: "Email xác nhận không khớp",
-      }),
-    password: z.string().optional().or(z.literal("")),
-  })
-
-export type DeleteAccountFormValues = z.infer<ReturnType<typeof createDeleteAccountSchema>>

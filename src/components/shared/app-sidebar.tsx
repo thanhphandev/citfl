@@ -28,10 +28,19 @@ import Link from "next/link";
 import { UserProfile } from "./user-profile";
 import Image from "next/image";
 
+interface AppSidebarProps {
+  name: string;
+  email: string;
+  role: string;
+  avatarUrl?: string;
+  currentRole: "staff" | "manager" | "admin";
+}
+
 type NavItem = {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   label: string;
+  roles?: Array<"staff" | "manager" | "admin">; // allowed roles (omit = all)
 };
 
 type NavSection = {
@@ -51,29 +60,44 @@ const navSections: NavSection[] = [
   {
     label: "Quản lý",
     items: [
-      { href: "/manage/kpi", icon: ClipboardEdit, label: "Quản lý KPI" },
-      { href: "/manage/users", icon: Users, label: "Quản lý Nhân viên" },
-      { href: "/manage/departments", icon: Building2, label: "Quản lý Phòng ban" },
-      { href: "/manage/catalog", icon: BookMarked, label: "Thư viện KPI" },
+      { href: "/manage/kpi", icon: ClipboardEdit, label: "Quản lý KPI", roles: ["manager", "admin"] },
+      { href: "/manage/users", icon: Users, label: "Quản lý Nhân viên", roles: ["admin"] },
+      { href: "/manage/departments", icon: Building2, label: "Quản lý Phòng ban", roles: ["manager", "admin"] },
+      { href: "/manage/catalog", icon: BookMarked, label: "Thư viện KPI", roles: ["admin"] },
     ],
   },
   {
     label: "Cài đặt",
     items: [
-      { href: "/settings/common", icon: Settings, label: "Thiết lập hệ thống" },
-      { href: "/settings/integrates", icon: PlugIcon, label: "Tích hợp bên thứ ba" },
+      { href: "/settings/common", icon: Settings, label: "Thiết lập hệ thống", roles: ["admin"] },
+      { href: "/settings/integrates", icon: PlugIcon, label: "Tích hợp bên thứ ba", roles: ["admin"] },
     ],
   },
 ];
 
-export function AppSidebar() {
+/**
+ * Client component for sidebar navigation
+ * Receives user data and role from server component for security
+ */
+export function AppSidebar({ name, email, role, avatarUrl, currentRole }: AppSidebarProps) {
   const pathname = usePathname();
+
+  const filterByRole = (items: NavItem[]) =>
+    items.filter((item) => !item.roles || item.roles.includes(currentRole));
 
   return (
     <Sidebar>
       <SidebarHeader className="border-b px-4 py-6">
         <div className="flex items-center gap-3">
-          <Image src="/logo.png" alt="Logo" width={60} height={60} className="rounded-md" />
+          <Image
+            src="/logo.png"
+            alt="Logo"
+            width={60}
+            height={60}
+            className="rounded-md"
+            // Avoid Next.js warning when CSS changes one dimension by maintaining aspect ratio explicitly
+            style={{ width: "auto", height: "auto" }}
+          />
           <div className="flex flex-col">
             <span className="text-base leading-none font-semibold">Hệ thống quản lý KPI</span>
             <span className="text-muted-foreground mt-1 text-xs">CITFL Management</span>
@@ -81,35 +105,44 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="flex-grow px-2 py-4">
-        {navSections.map((section) => (
-          <SidebarGroup key={section.label}>
-            <SidebarGroupLabel className="text-muted-foreground px-2 text-xs font-semibold tracking-wider uppercase">
-              {section.label}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {section.items.map((item) => (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton asChild isActive={pathname === item.href} className="h-10">
-                      <Link
-                        href={item.href}
-                        className="flex items-center gap-3 rounded-lg px-3 transition-colors"
-                      >
-                        <item.icon className="size-4 shrink-0" />
-                        <span className="text-sm font-medium">{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+      <SidebarContent className="grow px-2 py-4">
+        {navSections.map((section) => {
+          const items = filterByRole(section.items);
+          if (items.length === 0) return null;
+          return (
+            <SidebarGroup key={section.label}>
+              <SidebarGroupLabel className="text-muted-foreground px-2 text-xs font-semibold tracking-wider uppercase">
+                {section.label}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {items.map((item) => (
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton asChild isActive={pathname === item.href} className="h-10">
+                        <Link
+                          href={item.href}
+                          className="flex items-center gap-3 rounded-lg px-3 transition-colors"
+                        >
+                          <item.icon className="size-4 shrink-0" />
+                          <span className="text-sm font-medium">{item.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
       </SidebarContent>
 
       <SidebarFooter className="mt-auto border-t p-4">
-        <UserProfile />
+        <UserProfile
+          name={name}
+          email={email}
+          role={role}
+          avatarUrl={avatarUrl}
+        />
       </SidebarFooter>
     </Sidebar>
   );
