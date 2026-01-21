@@ -50,7 +50,7 @@ const ReportSchema = new Schema<IReport>({
         actorId: { type: Schema.Types.ObjectId, ref: "User" },
         action: { type: String, enum: ["submit", "approve", "return", "appeal", "complete"], required: true },
         timestamp: { type: Date, default: Date.now },
-        notpe: String
+        note: String
     }]
 }, {
     timestamps: true
