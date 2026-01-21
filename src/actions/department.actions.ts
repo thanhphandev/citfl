@@ -1,25 +1,28 @@
 'use server';
 
 import { withPermission, ActionResponse } from "@/lib/auth-helper";
-import { DepartmentFormValues, departmentSchema } from "@/lib/validations/department.schema";
+import { departmentSchema, DepartmentFormValues } from "@/lib/validations/department.schema";
 import { Department, IDepartment } from "@/models/Department";
 import { User } from "@/models/User";
 import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 import { ClientSafeError } from "@/lib/errors";
-import type {
-  DepartmentListItem,
-  DepartmentClientSafe,
-  UserListItem
-} from '@/types/department';
+import { logActionError } from "@/lib/logger";
+import type { DepartmentListItem, DepartmentClientSafe } from '@/types/department';
 
-/**
- * Type-safe department population result
- */
-type PopulatedDepartment = Omit<IDepartment, 'parentId' | 'headId'> & {
+// ============================================================================
+// TYPES
+// ============================================================================
+
+/** Department with populated references */
+interface PopulatedDepartment extends Omit<IDepartment, 'parentId' | 'headId'> {
   parentId: { _id: mongoose.Types.ObjectId; name: string } | null;
   headId: { _id: mongoose.Types.ObjectId; name: string; email?: string } | null;
-};
+}
+
+// ============================================================================
+// HELPERS
+// ============================================================================
 
 /**
  * Transform populated department to client-safe format
@@ -40,103 +43,14 @@ function toClientSafe(dept: PopulatedDepartment): DepartmentClientSafe {
 }
 
 /**
- * Log error securely on server without exposing sensitive details
+ * Validate ObjectId format
  */
-function logServerError(operation: string, error: unknown, context?: Record<string, unknown>): void {
-  console.error(`[Department Action Error] ${operation}`, {
-    error: error instanceof Error ? error.message : 'Unknown error',
-    stack: error instanceof Error ? error.stack : undefined,
-    context,
-    timestamp: new Date().toISOString(),
-  });
+function isValidObjectId(id: string): boolean {
+  return mongoose.Types.ObjectId.isValid(id);
 }
 
 /**
- * Get all departments with populated references
- * @returns List of departments with parent and head information
- */
-export async function getDepartments(): Promise<ActionResponse<DepartmentClientSafe[]>> {
-  return withPermission({ department: ["read"] }, async () => {
-    try {
-      const departments = await Department.find()
-        .populate<{ parentId: { _id: mongoose.Types.ObjectId; name: string } | null }>(
-          "parentId",
-          "name"
-        )
-        .populate<{ headId: { _id: mongoose.Types.ObjectId; name: string } | null }>(
-          "headId",
-          "name"
-        )
-        .sort({ createdAt: -1 })
-        .lean<PopulatedDepartment[]>()
-        .exec();
-
-      const safeDepartments = departments.map((dept) => 
-        toClientSafe(dept as unknown as PopulatedDepartment)
-      );
-
-      return safeDepartments;
-    } catch (error) {
-      logServerError('getDepartments', error);
-      throw new ClientSafeError('Không thể tải danh sách phòng ban. Vui lòng thử lại sau.');
-    }
-  });
-}
-
-/**
- * Get department list for dropdowns (minimal data)
- * @returns List of department names and IDs
- */
-export async function getDepartmentsList(): Promise<ActionResponse<DepartmentListItem[]>> {
-  return withPermission({ department: ["read"] }, async () => {
-    try {
-      const departments = await Department.find({}, "name code")
-        .sort({ name: 1 })
-        .lean()
-        .exec();
-
-      const list: DepartmentListItem[] = departments.map((dept) => ({
-        _id: String(dept._id),
-        name: dept.name,
-        code: dept.code,
-      }));
-
-      return list;
-    } catch (error) {
-      logServerError('getDepartmentsList', error);
-      throw new ClientSafeError('Không thể tải danh sách phòng ban.');
-    }
-  });
-}
-
-/**
- * Get user list for head selection
- * @returns List of users with minimal info
- */
-export async function getUsersList(): Promise<ActionResponse<UserListItem[]>> {
-  return withPermission({ department: ["read"] }, async () => {
-    try {
-      const users = await User.find({}, "name email")
-        .sort({ name: 1 })
-        .lean()
-        .exec();
-
-      const list: UserListItem[] = users.map((user) => ({
-        _id: String(user._id),
-        name: user.name,
-        email: user.email,
-      }));
-
-      return list;
-    } catch (error) {
-      logServerError('getUsersList', error);
-      throw new ClientSafeError('Không thể tải danh sách người dùng.');
-    }
-  });
-}
-
-/**
- * Validate and compute ancestors for a department
+ * Compute ancestors array for a department (Materialized Path pattern)
  */
 async function computeAncestors(
   parentId: string | undefined | null,
@@ -146,10 +60,11 @@ async function computeAncestors(
     return [];
   }
 
-  if (!mongoose.Types.ObjectId.isValid(parentId)) {
+  if (!isValidObjectId(parentId)) {
     throw new ClientSafeError('ID đơn vị cấp trên không hợp lệ');
   }
 
+  // Prevent self-reference
   if (currentDeptId && String(parentId) === String(currentDeptId)) {
     throw new ClientSafeError('Không thể chọn chính nó làm đơn vị cấp trên');
   }
@@ -163,9 +78,10 @@ async function computeAncestors(
     throw new ClientSafeError('Đơn vị cấp trên không tồn tại');
   }
 
+  // Prevent circular reference (moving to own descendant)
   if (currentDeptId && parent.ancestors) {
     const isCircular = parent.ancestors.some(
-      (ancestorId: mongoose.Types.ObjectId) => String(ancestorId) === String(currentDeptId)
+      ancestorId => String(ancestorId) === String(currentDeptId)
     );
     if (isCircular) {
       throw new ClientSafeError('Không thể di chuyển phòng ban vào con cháu của nó');
@@ -175,7 +91,6 @@ async function computeAncestors(
   return [...(parent.ancestors || []), parent._id];
 }
 
-
 /**
  * Update ancestors for all descendants when parent changes
  */
@@ -183,75 +98,126 @@ async function updateDescendantsAncestors(
   departmentId: mongoose.Types.ObjectId,
   newAncestors: mongoose.Types.ObjectId[]
 ): Promise<void> {
-  const descendants = await Department.find({
-    ancestors: departmentId,
-  })
-    .lean<Array<{ _id: mongoose.Types.ObjectId; ancestors: mongoose.Types.ObjectId[] }>>()
+  type DescendantDoc = { _id: mongoose.Types.ObjectId; ancestors: mongoose.Types.ObjectId[] };
+
+  const descendants = await Department.find({ ancestors: departmentId })
+    .lean<DescendantDoc[]>()
     .exec();
 
-  if (descendants.length === 0) {
-    return;
-  }
+  if (descendants.length === 0) return;
 
-  const bulkOps = descendants.map((desc) => {
-    const oldPathIndex = desc.ancestors.findIndex(
-      (ancestorId: mongoose.Types.ObjectId) => String(ancestorId) === String(departmentId)
-    );
+  const bulkOps = descendants
+    .map(desc => {
+      const oldPathIndex = desc.ancestors.findIndex(
+        ancestorId => String(ancestorId) === String(departmentId)
+      );
 
-    if (oldPathIndex === -1) {
-      return null;
-    }
+      if (oldPathIndex === -1) return null;
 
-    const oldAncestors = desc.ancestors.slice(oldPathIndex);
-    const newPath = [...newAncestors, departmentId, ...oldAncestors.slice(1)];
+      const oldAncestors = desc.ancestors.slice(oldPathIndex);
+      const newPath = [...newAncestors, departmentId, ...oldAncestors.slice(1)];
 
-    return {
-      updateOne: {
-        filter: { _id: desc._id },
-        update: { $set: { ancestors: newPath } },
-      },
-    };
-  });
+      return {
+        updateOne: {
+          filter: { _id: desc._id },
+          update: { $set: { ancestors: newPath } },
+        },
+      };
+    })
+    .filter((op): op is NonNullable<typeof op> => op !== null);
 
-  const validOps = bulkOps.filter((op): op is NonNullable<typeof op> => op !== null);
-
-  if (validOps.length > 0) {
-    await Department.bulkWrite(validOps);
+  if (bulkOps.length > 0) {
+    await Department.bulkWrite(bulkOps);
   }
 }
 
+// ============================================================================
+// READ OPERATIONS
+// ============================================================================
+
+/**
+ * Get all departments with populated references
+ */
+export async function getDepartments(): Promise<ActionResponse<DepartmentClientSafe[]>> {
+  return withPermission({ department: ["read"] }, async () => {
+    try {
+      const departments = await Department.find()
+        .populate<{ parentId: PopulatedDepartment['parentId'] }>("parentId", "name")
+        .populate<{ headId: PopulatedDepartment['headId'] }>("headId", "name")
+        .sort({ createdAt: -1 })
+        .lean<PopulatedDepartment[]>()
+        .exec();
+
+      return departments.map(dept => toClientSafe(dept));
+    } catch (error) {
+      logActionError('Department', 'getDepartments', error);
+      throw new ClientSafeError('Không thể tải danh sách phòng ban. Vui lòng thử lại sau.');
+    }
+  });
+}
+
+/**
+ * Get department list for dropdowns (minimal data)
+ */
+export async function getDepartmentsList(): Promise<ActionResponse<DepartmentListItem[]>> {
+  return withPermission({ department: ["read"] }, async () => {
+    try {
+      const departments = await Department.find({}, "name code")
+        .sort({ name: 1 })
+        .lean<{ _id: mongoose.Types.ObjectId; name: string; code: string }[]>()
+        .exec();
+
+      return departments.map(dept => ({
+        _id: String(dept._id),
+        name: dept.name,
+        code: dept.code,
+      }));
+    } catch (error) {
+      logActionError('Department', 'getDepartmentsList', error);
+      throw new ClientSafeError('Không thể tải danh sách phòng ban.');
+    }
+  });
+}
+
+// ============================================================================
+// WRITE OPERATIONS
+// ============================================================================
+
 /**
  * Create a new department
- * @param data - Department form data
- * @returns Created department
  */
 export async function createDepartment(
   data: DepartmentFormValues
 ): Promise<ActionResponse<DepartmentClientSafe>> {
   return withPermission({ department: ["create"] }, async () => {
     try {
+      // Validate input
       const validation = departmentSchema.safeParse(data);
       if (!validation.success) {
-        const errors = validation.error.issues.map((e: { message: string }) => e.message).join(', ');
+        const errors = validation.error.issues.map(e => e.message).join(', ');
         throw new ClientSafeError(`Dữ liệu không hợp lệ: ${errors}`);
       }
 
       const { parentId, headId, ...rest } = validation.data;
 
-      const existingCode = await Department.findOne({ code: rest.code }).lean().exec();
+      // Check code uniqueness
+      const existingCode = await Department.findOne({ code: rest.code }).lean<{ _id: unknown }>().exec();
       if (existingCode) {
         throw new ClientSafeError(`Mã phòng ban "${rest.code}" đã tồn tại`);
       }
 
-      if (headId && mongoose.Types.ObjectId.isValid(headId)) {
-        const userExists = await User.findById(headId).lean().exec();
+      // Validate head if provided
+      if (headId && isValidObjectId(headId)) {
+        const userExists = await User.findById(headId).lean<{ _id: unknown }>().exec();
         if (!userExists) {
           throw new ClientSafeError('Trưởng phòng được chọn không tồn tại');
         }
       }
 
+      // Compute ancestors for materialized path
       const ancestors = await computeAncestors(parentId || null);
 
+      // Create department
       const newDepartment = new Department({
         ...rest,
         parentId: parentId ? new mongoose.Types.ObjectId(parentId) : null,
@@ -261,9 +227,10 @@ export async function createDepartment(
 
       await newDepartment.save();
 
+      // Fetch populated result
       const populated = await Department.findById(newDepartment._id)
-        .populate<{ parentId: { _id: mongoose.Types.ObjectId; name: string } | null }>('parentId', 'name')
-        .populate<{ headId: { _id: mongoose.Types.ObjectId; name: string } | null }>('headId', 'name')
+        .populate<{ parentId: PopulatedDepartment['parentId'] }>('parentId', 'name')
+        .populate<{ headId: PopulatedDepartment['headId'] }>('headId', 'name')
         .lean<PopulatedDepartment>()
         .exec();
 
@@ -272,23 +239,17 @@ export async function createDepartment(
       }
 
       revalidatePath('/manage/departments');
-      return toClientSafe(populated as unknown as PopulatedDepartment);
+      return toClientSafe(populated);
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('createDepartment', error, { data });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('Department', 'createDepartment', error, { code: data.code });
       throw new ClientSafeError('Không thể tạo phòng ban. Vui lòng thử lại.');
     }
   });
 }
 
-
 /**
  * Update an existing department
- * @param id - Department ID
- * @param data - Updated department data
- * @returns Updated department
  */
 export async function updateDepartment(
   id: string,
@@ -296,50 +257,57 @@ export async function updateDepartment(
 ): Promise<ActionResponse<DepartmentClientSafe>> {
   return withPermission({ department: ["update"] }, async () => {
     try {
-      if (!mongoose.Types.ObjectId.isValid(id)) {
+      if (!isValidObjectId(id)) {
         throw new ClientSafeError('ID phòng ban không hợp lệ');
       }
 
+      // Validate input
       const validation = departmentSchema.safeParse(data);
       if (!validation.success) {
-        const errors = validation.error.issues.map((e: { message: string }) => e.message).join(', ');
+        const errors = validation.error.issues.map(e => e.message).join(', ');
         throw new ClientSafeError(`Dữ liệu không hợp lệ: ${errors}`);
       }
 
       const { parentId, headId, ...rest } = validation.data;
 
-      const department = await Department.findById(id)
-        .lean<{ _id: mongoose.Types.ObjectId; parentId: mongoose.Types.ObjectId | null; ancestors: mongoose.Types.ObjectId[] }>()
-        .exec();
+      // Check department exists
+      type DeptLean = {
+        _id: mongoose.Types.ObjectId;
+        parentId: mongoose.Types.ObjectId | null;
+        ancestors: mongoose.Types.ObjectId[];
+      };
+      const department = await Department.findById(id).lean<DeptLean>().exec();
       if (!department) {
         throw new ClientSafeError('Không tìm thấy phòng ban');
       }
 
+      // Check code uniqueness if changed
       const existingCode = await Department.findOne({
         code: rest.code,
         _id: { $ne: id },
-      })
-        .lean()
-        .exec();
+      }).lean<{ _id: unknown }>().exec();
 
       if (existingCode) {
         throw new ClientSafeError(`Mã phòng ban "${rest.code}" đã được sử dụng`);
       }
 
-      if (headId && mongoose.Types.ObjectId.isValid(headId)) {
-        const userExists = await User.findById(headId).lean().exec();
+      // Validate head if provided
+      if (headId && isValidObjectId(headId)) {
+        const userExists = await User.findById(headId).lean<{ _id: unknown }>().exec();
         if (!userExists) {
           throw new ClientSafeError('Trưởng phòng được chọn không tồn tại');
         }
       }
 
+      // Check if parent changed
       const parentChanged = String(parentId || null) !== String(department.parentId || null);
-
       let newAncestors = department.ancestors;
+
       if (parentChanged) {
         newAncestors = await computeAncestors(parentId || null, id);
       }
 
+      // Update department
       const updatedDepartment = await Department.findByIdAndUpdate(
         id,
         {
@@ -350,8 +318,8 @@ export async function updateDepartment(
         },
         { new: true }
       )
-        .populate<{ parentId: { _id: mongoose.Types.ObjectId; name: string } | null }>('parentId', 'name')
-        .populate<{ headId: { _id: mongoose.Types.ObjectId; name: string } | null }>('headId', 'name')
+        .populate<{ parentId: PopulatedDepartment['parentId'] }>('parentId', 'name')
+        .populate<{ headId: PopulatedDepartment['headId'] }>('headId', 'name')
         .lean<PopulatedDepartment>()
         .exec();
 
@@ -359,6 +327,7 @@ export async function updateDepartment(
         throw new Error('Failed to update department');
       }
 
+      // Update descendants if parent changed
       if (parentChanged) {
         await updateDescendantsAncestors(
           new mongoose.Types.ObjectId(id),
@@ -367,12 +336,10 @@ export async function updateDepartment(
       }
 
       revalidatePath('/manage/departments');
-      return toClientSafe(updatedDepartment as unknown as PopulatedDepartment);
+      return toClientSafe(updatedDepartment);
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('updateDepartment', error, { id, data });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('Department', 'updateDepartment', error, { id });
       throw new ClientSafeError('Không thể cập nhật phòng ban. Vui lòng thử lại.');
     }
   });
@@ -380,21 +347,20 @@ export async function updateDepartment(
 
 /**
  * Delete a department (with validation checks)
- * @param id - Department ID to delete
- * @returns Success status
  */
 export async function deleteDepartment(id: string): Promise<ActionResponse<boolean>> {
   return withPermission({ department: ["delete"] }, async () => {
     try {
-      if (!mongoose.Types.ObjectId.isValid(id)) {
+      if (!isValidObjectId(id)) {
         throw new ClientSafeError('ID phòng ban không hợp lệ');
       }
 
-      const department = await Department.findById(id).lean().exec();
+      const department = await Department.findById(id).lean<{ _id: unknown }>().exec();
       if (!department) {
         throw new ClientSafeError('Không tìm thấy phòng ban');
       }
 
+      // Check for child departments
       const childCount = await Department.countDocuments({ parentId: id });
       if (childCount > 0) {
         throw new ClientSafeError(
@@ -402,6 +368,7 @@ export async function deleteDepartment(id: string): Promise<ActionResponse<boole
         );
       }
 
+      // Check for users in department
       const userCount = await User.countDocuments({ departmentId: id });
       if (userCount > 0) {
         throw new ClientSafeError(
@@ -413,10 +380,8 @@ export async function deleteDepartment(id: string): Promise<ActionResponse<boole
       revalidatePath('/manage/departments');
       return true;
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('deleteDepartment', error, { id });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('Department', 'deleteDepartment', error, { id });
       throw new ClientSafeError('Không thể xóa phòng ban. Vui lòng thử lại.');
     }
   });

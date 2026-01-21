@@ -29,8 +29,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { userSchema } from "@/lib/validations/user.schema";
-import { UserFormValues, UserClientSafe } from "@/types/user";
+import { userSchema, UserFormValues } from "@/lib/validations/user.schema";
+import { UserClientSafe } from "@/types/user";
 import { createUser, updateUser } from "@/actions/user.actions";
 import { getDepartmentsList } from "@/actions/department.actions";
 import { DepartmentCombobox } from "@/components/shared/department-combobox";
@@ -52,7 +52,7 @@ export function UserForm({ open, onClose, initialData }: UserFormProps) {
       email: initialData?.email || "",
       password: "",
       departmentId: initialData?.departmentId || "",
-      role: initialData?.role || "staff",
+      role: (initialData?.role as "staff" | "manager" | "admin") || "staff",
       image: initialData?.image || "",
     },
   });

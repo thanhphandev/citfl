@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, lazy, Suspense } from "react";
+import { useState, lazy } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, AlertCircle, Upload, LayoutGrid, Table as TableIcon } from "lucide-react";
 

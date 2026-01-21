@@ -23,4 +23,7 @@ const UserSchema = new Schema<IUser>(
   { timestamps: true, collection: 'user' }
 );
 
+// Indexes for query optimization
+UserSchema.index({ departmentId: 1 });
+
 export const User = mongoose.models.User || model<IUser>("User", UserSchema);

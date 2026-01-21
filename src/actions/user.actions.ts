@@ -2,25 +2,28 @@
 
 import { withPermission, ActionResponse } from "@/lib/auth-helper";
 import { userSchema, bulkImportRowSchema, passwordUpdateSchema } from "@/lib/validations/user.schema";
-import { User, IUser } from "@/models/User";
+import { User } from "@/models/User";
 import { Department } from "@/models/Department";
 import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 import { ClientSafeError } from "@/lib/errors";
+import { logActionError } from "@/lib/logger";
 import type {
   UserListItem,
   UserClientSafe,
-  UserFormValues,
   BulkImportRow,
   BulkImportResult,
 } from '@/types/user';
+import type { UserFormValues } from "@/lib/validations/user.schema";
 import { auth } from "@/lib/auth/auth";
 import { db } from "@/lib/mongodb/client";
 
-/**
- * Type-safe user population result
- */
-type PopulatedUser = {
+// ============================================================================
+// TYPES
+// ============================================================================
+
+/** User document with populated department */
+interface PopulatedUser {
   _id: mongoose.Types.ObjectId;
   name: string;
   email: string;
@@ -29,71 +32,110 @@ type PopulatedUser = {
   departmentId: { _id: mongoose.Types.ObjectId; name: string; code: string } | null;
   createdAt: Date;
   updatedAt: Date;
-};
+}
+
+/** Session data from Better Auth */
+interface SessionData {
+  role?: string;
+  banned?: boolean;
+}
+
+// ============================================================================
+// HELPERS
+// ============================================================================
 
 /**
- * Transform user document to client-safe format
+ * Build session lookup map for batch processing
+ * Solves N+1 query problem by fetching all sessions in one query
  */
-async function toClientSafe(user: Record<string, unknown>): Promise<UserClientSafe> {
-  const typedUser = user as unknown as PopulatedUser;
+async function getSessionMap(userIds: string[]): Promise<Map<string, SessionData>> {
+  const sessionCollection = db.collection('session');
+  const sessions = await sessionCollection
+    .find({ userId: { $in: userIds } })
+    .toArray();
 
-  // Get session data for role and banned status from MongoDB directly
-  const db = mongoose.connection.db;
-  const sessionCollection = db?.collection('session');
+  const map = new Map<string, SessionData>();
+  for (const session of sessions) {
+    map.set(session.userId, {
+      role: session.role,
+      banned: session.banned,
+    });
+  }
+  return map;
+}
 
-  const userSession = await sessionCollection?.findOne({ userId: String(typedUser._id) });
-
+/**
+ * Transform a single user to client-safe format
+ */
+function mapUserToClientSafe(
+  user: PopulatedUser,
+  sessionData: SessionData = {}
+): UserClientSafe {
   return {
-    _id: String(typedUser._id),
-    name: typedUser.name,
-    email: typedUser.email,
-    emailVerified: typedUser.emailVerified ?? false,
-    image: typedUser.image,
-    departmentId: typedUser.departmentId ? String(typedUser.departmentId._id) : null,
-    departmentName: typedUser.departmentId?.name,
-    departmentCode: typedUser.departmentId?.code,
-    role: (userSession?.role as string) || 'staff',
-    banned: (userSession?.banned as boolean) || false,
-    createdAt: typedUser.createdAt.toISOString(),
-    updatedAt: typedUser.updatedAt.toISOString(),
+    _id: String(user._id),
+    name: user.name,
+    email: user.email,
+    emailVerified: user.emailVerified ?? false,
+    image: user.image,
+    departmentId: user.departmentId ? String(user.departmentId._id) : null,
+    departmentName: user.departmentId?.name,
+    departmentCode: user.departmentId?.code,
+    role: sessionData.role || 'staff',
+    banned: sessionData.banned || false,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
   };
 }
 
 /**
- * Log error securely on server without exposing sensitive details
+ * Transform user with async session lookup (for single user operations)
  */
-function logServerError(operation: string, error: unknown, context?: Record<string, unknown>): void {
-  console.error(`[User Action Error] ${operation}`, {
-    error: error instanceof Error ? error.message : 'Unknown error',
-    stack: error instanceof Error ? error.stack : undefined,
-    context,
-    timestamp: new Date().toISOString(),
-  });
+async function toClientSafeWithSession(user: PopulatedUser): Promise<UserClientSafe> {
+  const sessionMap = await getSessionMap([String(user._id)]);
+  const sessionData = sessionMap.get(String(user._id)) || {};
+  return mapUserToClientSafe(user, sessionData);
 }
 
 /**
+ * Validate ObjectId format
+ */
+function isValidObjectId(id: string): boolean {
+  return mongoose.Types.ObjectId.isValid(id);
+}
+
+// ============================================================================
+// READ OPERATIONS
+// ============================================================================
+
+/**
  * Get all users with populated references
- * @returns List of users with department information
+ * Uses aggregation-style batch loading to avoid N+1 queries
  */
 export async function getUsers(): Promise<ActionResponse<UserClientSafe[]>> {
   return withPermission({ user: ["read"] }, async () => {
     try {
+      // Fetch all users with department populated
       const users = await User.find()
-        .populate<{ departmentId: { _id: mongoose.Types.ObjectId; name: string; code: string } | null }>(
+        .populate<{ departmentId: PopulatedUser['departmentId'] }>(
           "departmentId",
           "name code"
         )
         .sort({ createdAt: -1 })
-        .lean()
+        .lean<PopulatedUser[]>()
         .exec();
 
-      const safeUsers = await Promise.all(
-        users.map((user) => toClientSafe(user as Record<string, unknown>))
+      // Batch fetch session data (solves N+1)
+      const userIds = users.map(u => String(u._id));
+      const sessionMap = await getSessionMap(userIds);
+
+      // Transform all users
+      const safeUsers = users.map(user =>
+        mapUserToClientSafe(user, sessionMap.get(String(user._id)))
       );
 
       return safeUsers;
     } catch (error) {
-      logServerError('getUsers', error);
+      logActionError('User', 'getUsers', error);
       throw new ClientSafeError('Không thể tải danh sách người dùng. Vui lòng thử lại sau.');
     }
   });
@@ -101,7 +143,6 @@ export async function getUsers(): Promise<ActionResponse<UserClientSafe[]>> {
 
 /**
  * Get user list for dropdowns (minimal data)
- * @returns List of user names and IDs
  */
 export async function getUsersList(): Promise<ActionResponse<UserListItem[]>> {
   return withPermission({ user: ["read"] }, async () => {
@@ -111,53 +152,54 @@ export async function getUsersList(): Promise<ActionResponse<UserListItem[]>> {
         .lean()
         .exec();
 
-      const list: UserListItem[] = users.map((user) => ({
+      return users.map(user => ({
         _id: String(user._id),
         name: user.name as string,
         email: user.email as string,
       }));
-
-      return list;
     } catch (error) {
-      logServerError('getUsersList', error);
+      logActionError('User', 'getUsersList', error);
       throw new ClientSafeError('Không thể tải danh sách người dùng.');
     }
   });
 }
 
+// ============================================================================
+// WRITE OPERATIONS
+// ============================================================================
+
 /**
  * Create a new user using Better Auth Admin API
- * @param data - User form data
- * @returns Created user
  */
 export async function createUser(
   data: UserFormValues
 ): Promise<ActionResponse<UserClientSafe>> {
   return withPermission({ user: ["create"] }, async () => {
     try {
+      // Validate input
       const validation = userSchema.safeParse(data);
       if (!validation.success) {
-        const errors = validation.error.issues.map((e) => e.message).join(', ');
+        const errors = validation.error.issues.map(e => e.message).join(', ');
         throw new ClientSafeError(`Dữ liệu không hợp lệ: ${errors}`);
       }
 
       const { departmentId, role, password, ...rest } = validation.data;
 
-      // Check if email already exists
-      const existingEmail = await User.findOne({ email: rest.email }).lean().exec();
+      // Check email uniqueness
+      const existingEmail = await User.findOne({ email: rest.email }).lean<{ _id: unknown }>().exec();
       if (existingEmail) {
         throw new ClientSafeError(`Email "${rest.email}" đã tồn tại`);
       }
 
       // Validate department if provided
-      if (departmentId && mongoose.Types.ObjectId.isValid(departmentId)) {
+      if (departmentId && isValidObjectId(departmentId)) {
         const deptExists = await Department.findById(departmentId).lean().exec();
         if (!deptExists) {
           throw new ClientSafeError('Đơn vị được chọn không tồn tại');
         }
       }
 
-      // Use Better Auth Admin API to create user
+      // Create user via Better Auth Admin API
       const result = await auth.api.createUser({
         body: {
           email: rest.email,
@@ -167,13 +209,13 @@ export async function createUser(
         }
       });
 
-      if (!result || !result.user) {
+      if (!result?.user) {
         throw new Error('Failed to create user via Better Auth');
       }
 
       const userId = result.user.id;
 
-      // Update user with departmentId and image if provided
+      // Update user with additional fields
       const updateData: Record<string, unknown> = {};
       if (departmentId) {
         updateData.departmentId = new mongoose.Types.ObjectId(departmentId);
@@ -183,20 +225,13 @@ export async function createUser(
       }
 
       if (Object.keys(updateData).length > 0) {
-        await User.findByIdAndUpdate(
-          userId,
-          updateData,
-          { new: true }
-        ).exec();
+        await User.findByIdAndUpdate(userId, updateData, { new: true }).exec();
       }
 
-      // Fetch the populated user
+      // Fetch and return the populated user
       const populated = await User.findById(userId)
-        .populate<{ departmentId: { _id: mongoose.Types.ObjectId; name: string; code: string } | null }>(
-          'departmentId',
-          'name code'
-        )
-        .lean()
+        .populate<{ departmentId: PopulatedUser['departmentId'] }>('departmentId', 'name code')
+        .lean<PopulatedUser>()
         .exec();
 
       if (!populated) {
@@ -204,22 +239,17 @@ export async function createUser(
       }
 
       revalidatePath('/manage/users');
-      return await toClientSafe(populated as Record<string, unknown>);
+      return await toClientSafeWithSession(populated);
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('createUser', error, { data });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'createUser', error, { email: data.email });
       throw new ClientSafeError('Không thể tạo người dùng. Vui lòng thử lại.');
     }
   });
 }
 
 /**
- * Update an existing user using Better Auth Admin API
- * @param id - User ID
- * @param data - Updated user data
- * @returns Updated user
+ * Update an existing user
  */
 export async function updateUser(
   id: string,
@@ -227,56 +257,54 @@ export async function updateUser(
 ): Promise<ActionResponse<UserClientSafe>> {
   return withPermission({ user: ["update"] }, async () => {
     try {
-      if (!mongoose.Types.ObjectId.isValid(id)) {
+      if (!isValidObjectId(id)) {
         throw new ClientSafeError('ID người dùng không hợp lệ');
       }
 
+      // Validate input
       const validation = userSchema.safeParse(data);
       if (!validation.success) {
-        const errors = validation.error.issues.map((e) => e.message).join(', ');
+        const errors = validation.error.issues.map(e => e.message).join(', ');
         throw new ClientSafeError(`Dữ liệu không hợp lệ: ${errors}`);
       }
 
       const { departmentId, role, ...rest } = validation.data;
 
-      // Check if user exists
-      const user = await User.findById(id).lean<IUser>().exec();
+      // Check user exists
+      const user = await User.findById(id).lean<{ _id: unknown; email: string }>().exec();
       if (!user) {
         throw new ClientSafeError('Không tìm thấy người dùng');
       }
 
       // Check email uniqueness if changed
-      if (rest.email !== user.email) {
+      if (rest.email !== user?.email) {
         const existingEmail = await User.findOne({
           email: rest.email,
           _id: { $ne: id },
-        }).lean().exec();
+        }).lean<{ _id: unknown }>().exec();
 
         if (existingEmail) {
           throw new ClientSafeError(`Email "${rest.email}" đã được sử dụng`);
         }
       }
 
-      // Validate department if provided
-      if (departmentId && mongoose.Types.ObjectId.isValid(departmentId)) {
+      // Validate department
+      if (departmentId && isValidObjectId(departmentId)) {
         const deptExists = await Department.findById(departmentId).lean().exec();
         if (!deptExists) {
           throw new ClientSafeError('Đơn vị được chọn không tồn tại');
         }
       }
 
-      // Update user using Better Auth Admin API
+      // Update via Better Auth
       await auth.api.adminUpdateUser({
         body: {
           userId: id,
-          data: {
-            name: rest.name,
-            email: rest.email,
-          }
+          data: { name: rest.name, email: rest.email }
         }
       });
 
-      // Update departmentId and image in User model
+      // Update additional fields
       const updateData: Record<string, unknown> = {
         departmentId: departmentId ? new mongoose.Types.ObjectId(departmentId) : null
       };
@@ -284,83 +312,62 @@ export async function updateUser(
         updateData.image = rest.image;
       }
 
-      const updatedUser = await User.findByIdAndUpdate(
-        id,
-        updateData,
-        { new: true }
-      )
-        .populate<{ departmentId: { _id: mongoose.Types.ObjectId; name: string; code: string } | null }>(
-          'departmentId',
-          'name code'
-        )
-        .lean()
+      const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true })
+        .populate<{ departmentId: PopulatedUser['departmentId'] }>('departmentId', 'name code')
+        .lean<PopulatedUser>()
         .exec();
 
       if (!updatedUser) {
         throw new Error('Failed to update user');
       }
 
-      // Update role if provided - direct MongoDB update on session collection
+      // Update role if provided
       if (role) {
         await db.collection('session').updateMany(
           { userId: id },
-          { $set: { role: role } }
+          { $set: { role } }
         );
       }
 
       revalidatePath('/manage/users');
-      return await toClientSafe(updatedUser as Record<string, unknown>);
+      return await toClientSafeWithSession(updatedUser);
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('updateUser', error, { id, data });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'updateUser', error, { id });
       throw new ClientSafeError('Không thể cập nhật người dùng. Vui lòng thử lại.');
     }
   });
 }
 
 /**
- * Delete a user using Better Auth Admin API
- * @param id - User ID to delete
- * @returns Success status
+ * Delete a user
  */
 export async function deleteUser(id: string): Promise<ActionResponse<boolean>> {
   return withPermission({ user: ["delete"] }, async () => {
     try {
-      if (!mongoose.Types.ObjectId.isValid(id)) {
+      if (!isValidObjectId(id)) {
         throw new ClientSafeError('ID người dùng không hợp lệ');
       }
 
-      const user = await User.findById(id).lean().exec();
+      const user = await User.findById(id).lean<{ _id: unknown }>().exec();
       if (!user) {
         throw new ClientSafeError('Không tìm thấy người dùng');
       }
 
-      // Delete user using Better Auth Admin API (also deletes sessions)
-      await auth.api.removeUser({
-        body: {
-          userId: id
-        }
-      });
+      await auth.api.removeUser({ body: { userId: id } });
 
       revalidatePath('/manage/users');
       return true;
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('deleteUser', error, { id });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'deleteUser', error, { id });
       throw new ClientSafeError('Không thể xóa người dùng. Vui lòng thử lại.');
     }
   });
 }
 
 /**
- * Reset user password using Better Auth Admin API
- * @param id - User ID
- * @param password - New password
- * @returns Success status
+ * Reset user password
  */
 export async function resetUserPassword(
   id: string,
@@ -368,45 +375,81 @@ export async function resetUserPassword(
 ): Promise<ActionResponse<boolean>> {
   return withPermission({ user: ["update"] }, async () => {
     try {
-      if (!mongoose.Types.ObjectId.isValid(id)) {
+      if (!isValidObjectId(id)) {
         throw new ClientSafeError('ID người dùng không hợp lệ');
       }
 
       const validation = passwordUpdateSchema.safeParse({ password });
       if (!validation.success) {
-        const errors = validation.error.issues.map((e) => e.message).join(', ');
+        const errors = validation.error.issues.map(e => e.message).join(', ');
         throw new ClientSafeError(`Dữ liệu không hợp lệ: ${errors}`);
       }
 
-      const user = await User.findById(id).lean().exec();
+      const user = await User.findById(id).lean<{ _id: unknown }>().exec();
       if (!user) {
         throw new ClientSafeError('Không tìm thấy người dùng');
       }
 
-      // Update password using Better Auth Admin API
       await auth.api.setUserPassword({
-        body: {
-          userId: id,
-          newPassword: password
-        }
+        body: { userId: id, newPassword: password }
       });
 
       revalidatePath('/manage/users');
       return true;
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('resetUserPassword', error, { id });
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'resetUserPassword', error, { id });
       throw new ClientSafeError('Không thể đặt lại mật khẩu. Vui lòng thử lại.');
     }
   });
 }
 
 /**
- * Bulk import users from CSV/Excel data using Better Auth Admin API
- * @param rows - Array of user data rows
- * @returns Import result with success/failure counts
+ * Toggle user ban status
+ */
+export async function toggleUserBan(
+  id: string,
+  banned: boolean
+): Promise<ActionResponse<boolean>> {
+  return withPermission({ user: ["update"] }, async () => {
+    try {
+      if (!isValidObjectId(id)) {
+        throw new ClientSafeError('ID người dùng không hợp lệ');
+      }
+
+      const user = await User.findById(id).lean<{ _id: unknown }>().exec();
+      if (!user) {
+        throw new ClientSafeError('Không tìm thấy người dùng');
+      }
+
+      if (banned) {
+        await db.collection('session').updateMany(
+          { userId: id },
+          { $set: { banned: true, banReason: 'Bị khóa bởi quản trị viên', banExpiresAt: null } }
+        );
+      } else {
+        await db.collection('session').updateMany(
+          { userId: id },
+          { $unset: { banned: "", banReason: "", banExpiresAt: "" } }
+        );
+      }
+
+      revalidatePath('/manage/users');
+      return true;
+    } catch (error) {
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'toggleUserBan', error, { id, banned });
+      throw new ClientSafeError('Không thể thay đổi trạng thái người dùng. Vui lòng thử lại.');
+    }
+  });
+}
+
+// ============================================================================
+// BULK OPERATIONS
+// ============================================================================
+
+/**
+ * Bulk import users from CSV/Excel data
  */
 export async function bulkImportUsers(
   rows: BulkImportRow[]
@@ -421,22 +464,22 @@ export async function bulkImportUsers(
         created: [],
       };
 
-      // Get all departments for code lookup
-      const departments = await Department.find({}, 'code _id').lean().exec();
+      // Pre-fetch all departments for lookup
+      const departments = await Department.find({}, 'code _id').lean<{ code: string; _id: mongoose.Types.ObjectId }[]>().exec();
       const deptMap = new Map(
-        departments.map((dept) => [dept.code.toLowerCase(), String(dept._id)])
+        departments.map(dept => [dept.code.toLowerCase(), String(dept._id)])
       );
 
+      // Process each row
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        const rowNumber = i + 2; // +2 because row 1 is header and array is 0-indexed
+        const rowNumber = i + 2; // +2 for header row and 0-index
 
         try {
-          // Validate row data
+          // Validate row
           const validation = bulkImportRowSchema.safeParse(row);
           if (!validation.success) {
-            const errors = validation.error.issues.map((e) => e.message).join(', ');
-            throw new Error(errors);
+            throw new Error(validation.error.issues.map(e => e.message).join(', '));
           }
 
           const validData = validation.data;
@@ -447,13 +490,13 @@ export async function bulkImportUsers(
             throw new Error(`Không tìm thấy đơn vị với mã "${validData.departmentCode}"`);
           }
 
-          // Check if email already exists
-          const existingEmail = await User.findOne({ email: validData.email }).lean().exec();
+          // Check email uniqueness
+          const existingEmail = await User.findOne({ email: validData.email }).lean<{ _id: unknown }>().exec();
           if (existingEmail) {
-            throw new Error(`Email đã tồn tại`);
+            throw new Error('Email đã tồn tại');
           }
 
-          // Create user via Better Auth Admin API
+          // Create user via Better Auth
           const authResult = await auth.api.createUser({
             body: {
               email: validData.email,
@@ -463,30 +506,25 @@ export async function bulkImportUsers(
             }
           });
 
-          if (!authResult || !authResult.user) {
+          if (!authResult?.user) {
             throw new Error('Không thể tạo tài khoản');
           }
 
-          const userId = authResult.user.id;
-
-          // Update user with departmentId
+          // Update with departmentId
           await User.findByIdAndUpdate(
-            userId,
+            authResult.user.id,
             { departmentId: new mongoose.Types.ObjectId(departmentId) },
             { new: true }
           ).exec();
 
-          // Fetch the populated user
-          const populated = await User.findById(userId)
-            .populate<{ departmentId: { _id: mongoose.Types.ObjectId; name: string; code: string } | null }>(
-              'departmentId',
-              'name code'
-            )
-            .lean()
+          // Fetch populated user
+          const populated = await User.findById(authResult.user.id)
+            .populate<{ departmentId: PopulatedUser['departmentId'] }>('departmentId', 'name code')
+            .lean<PopulatedUser>()
             .exec();
 
           if (populated) {
-            const safeUser = await toClientSafe(populated as Record<string, unknown>);
+            const safeUser = await toClientSafeWithSession(populated);
             result.created.push(safeUser);
             result.success++;
           }
@@ -503,57 +541,9 @@ export async function bulkImportUsers(
       revalidatePath('/manage/users');
       return result;
     } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('bulkImportUsers', error);
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'bulkImportUsers', error);
       throw new ClientSafeError('Không thể nhập dữ liệu. Vui lòng thử lại.');
-    }
-  });
-}
-
-/**
- * Toggle user ban status using Better Auth Admin API
- * @param id - User ID
- * @param banned - Ban status
- * @returns Success status
- */
-export async function toggleUserBan(
-  id: string,
-  banned: boolean
-): Promise<ActionResponse<boolean>> {
-  return withPermission({ user: ["update"] }, async () => {
-    try {
-      if (!mongoose.Types.ObjectId.isValid(id)) {
-        throw new ClientSafeError('ID người dùng không hợp lệ');
-      }
-
-      const user = await User.findById(id).lean().exec();
-      if (!user) {
-        throw new ClientSafeError('Không tìm thấy người dùng');
-      }
-
-      // Ban/unban user - direct MongoDB update on session collection
-      if (banned) {
-        await db.collection('session').updateMany(
-          { userId: id },
-          { $set: { banned: true, banReason: 'Bị khóa bởi quản trị viên', banExpiresAt: null } }
-        );
-      } else {
-        await db.collection('session').updateMany(
-          { userId: id },
-          { $unset: { banned: "", banReason: "", banExpiresAt: "" } }
-        );
-      }
-
-      revalidatePath('/manage/users');
-      return true;
-    } catch (error) {
-      if (error instanceof ClientSafeError) {
-        throw error;
-      }
-      logServerError('toggleUserBan', error, { id, banned });
-      throw new ClientSafeError('Không thể thay đổi trạng thái người dùng. Vui lòng thử lại.');
     }
   });
 }
