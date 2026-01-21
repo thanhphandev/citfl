@@ -7,7 +7,7 @@ export interface INotification extends Document {
     type: "info" | "success" | "warning" | "error";
     isRead: boolean;
     link?: string;
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
     createdAt: Date;
     updatedAt: Date;
 }

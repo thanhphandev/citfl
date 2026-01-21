@@ -5,17 +5,31 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 export function UserSkeleton() {
   return (
-    <div className="space-y-4">
-      {/* Header with search and actions */}
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-10 w-[300px]" />
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-10 w-[140px]" />
-          <Skeleton className="h-10 w-[120px]" />
+    <div className="space-y-6">
+      {/* Page Header Skeleton */}
+      <div className="flex flex-col gap-4 pb-4 md:pb-8">
+        <Skeleton className="h-5 w-48 mb-2" /> {/* Breadcrumbs */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1.5">
+            <Skeleton className="h-8 w-64" /> {/* Title */}
+            <Skeleton className="h-5 w-96" /> {/* Description */}
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-10 w-32" /> {/* Import Button */}
+            <Skeleton className="h-10 w-32" /> {/* Create Button */}
+          </div>
         </div>
       </div>
 
-      {/* Table */}
+      {/* Controls Skeleton */}
+      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <Skeleton className="h-10 w-full sm:w-72" /> {/* Search */}
+        </div>
+        <Skeleton className="h-10 w-[120px]" /> {/* View Toggle */}
+      </div>
+
+      {/* Table Skeleton */}
       <div className="rounded-md border">
         <div className="p-4">
           <div className="space-y-2">
@@ -59,14 +73,28 @@ export function UserSkeleton() {
 
 export function UserCardSkeleton() {
   return (
-    <div className="space-y-4">
-      {/* Header with search and actions */}
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-10 w-[300px]" />
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-10 w-[140px]" />
-          <Skeleton className="h-10 w-[120px]" />
+    <div className="space-y-6">
+      {/* Page Header Skeleton */}
+      <div className="flex flex-col gap-4 pb-4 md:pb-8">
+        <Skeleton className="h-5 w-48 mb-2" /> {/* Breadcrumbs */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1.5">
+            <Skeleton className="h-8 w-64" /> {/* Title */}
+            <Skeleton className="h-5 w-96" /> {/* Description */}
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-10 w-32" /> {/* Import Button */}
+            <Skeleton className="h-10 w-32" /> {/* Create Button */}
+          </div>
         </div>
+      </div>
+
+      {/* Controls Skeleton */}
+      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <Skeleton className="h-10 w-full sm:w-72" /> {/* Search */}
+        </div>
+        <Skeleton className="h-10 w-[120px]" /> {/* View Toggle */}
       </div>
 
       {/* Cards grid */}

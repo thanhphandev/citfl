@@ -27,7 +27,7 @@ export function UserCard({ user }: UserCardProps) {
   };
 
   return (
-    <Card className="hover:shadow-md transition-shadow">
+    <Card className="hover:shadow-md hover:border-primary/50 transition-all duration-300">
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <div className="flex items-center gap-3">
           {user.image ? (

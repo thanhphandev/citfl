@@ -18,18 +18,8 @@ export default async function UserManagementPage() {
   }
 
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Quản lý người dùng</h2>
-          <p className="text-muted-foreground">
-            Quản lý danh sách người dùng trong hệ thống
-          </p>
-        </div>
-      </div>
-      <Suspense fallback={<UserSkeleton />}>
-        <UserClient />
-      </Suspense>
-    </div>
+    <Suspense fallback={<UserSkeleton />}>
+      <UserClient />
+    </Suspense>
   );
 }

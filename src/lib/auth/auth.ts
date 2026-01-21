@@ -22,7 +22,7 @@ export const auth = betterAuth({
       prompt: "select_account",
       clientId: process.env.GOOGLE_CLIENT_ID as string,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
-      disableSignUp: true,
+      disableSignUp: false,
       mapProfileToUser: (profile) => {
         return {
           name: profile.name,
@@ -33,7 +33,7 @@ export const auth = betterAuth({
   },
   user: {
     additionalFields: {
-      departmentId :{
+      departmentId: {
         type: "string",
         required: false,
         input: true
@@ -44,7 +44,7 @@ export const auth = betterAuth({
         input: true
       }
     },
-    
+
   },
   advanced: {
     cookiePrefix: "citfl_",
@@ -54,8 +54,8 @@ export const auth = betterAuth({
   },
   plugins: [
     nextCookies(),
-     oneTap(),
-     admin({
+    oneTap(),
+    admin({
       ac,
       roles: {
         admin: adminRole,
@@ -64,12 +64,12 @@ export const auth = betterAuth({
       },
       adminRoles: ["admin"],
       defaultRole: "staff"
-     })],
+    })],
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // 1 day
   },
-  onAPIError:{
+  onAPIError: {
     throw: true,
     errorURL: '/login'
   }
