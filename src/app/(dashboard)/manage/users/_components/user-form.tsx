@@ -35,6 +35,8 @@ import { createUser, updateUser } from "@/actions/user.actions";
 import { getDepartmentsList } from "@/actions/department.actions";
 import { DepartmentCombobox } from "@/components/shared/department-combobox";
 import { ROLE_LABELS } from "@/constants/roles";
+import { ActionResponse } from "@/lib/auth-helper";
+import { DepartmentListItem } from "@/types/department";
 
 interface UserFormProps {
   open: boolean;
@@ -50,20 +52,20 @@ export function UserForm({ open, onClose, initialData }: UserFormProps) {
     defaultValues: {
       name: initialData?.name || "",
       email: initialData?.email || "",
-      password: "",
+      password: "CITFL@2026",
       departmentId: initialData?.departmentId || "",
       role: (initialData?.role as "staff" | "manager" | "admin") || "staff",
       image: initialData?.image || "",
     },
   });
 
-  // Fetch departments for combobox
-  const { data: departmentsData } = useQuery({
-    queryKey: ["departments-list"],
-    queryFn: () => getDepartmentsList(),
+  // Fetch department list for parent selection
+  const { data: departments, isLoading: isLoadingDepartments } = useQuery<
+    ActionResponse<DepartmentListItem[]>
+  >({
+    queryKey: ["departmentsList"],
+    queryFn: getDepartmentsList,
   });
-
-  const departments = Array.isArray(departmentsData) ? departmentsData : [];
 
   const mutation = useMutation({
     mutationFn: (data: UserFormValues) => {
@@ -179,7 +181,7 @@ export function UserForm({ open, onClose, initialData }: UserFormProps) {
                   <FormLabel>Đơn vị</FormLabel>
                   <FormControl>
                     <DepartmentCombobox
-                      departments={departments}
+                      departments={departments?.data ?? []}
                       value={field.value || ""}
                       onChange={field.onChange}
                       currentDepartmentId={undefined}

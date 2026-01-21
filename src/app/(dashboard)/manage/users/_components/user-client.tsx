@@ -92,20 +92,8 @@ export function UserClient() {
             </Button>
           </Suspense>
         </div>
-      </PageHeader>
-
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Tìm kiếm người dùng..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-8"
-          />
-        </div>
         <ViewToggle defaultView="table" />
-      </div>
+      </PageHeader>
 
       <AnimatePresence mode="wait">
         {viewMode === "table" ? (

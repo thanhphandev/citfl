@@ -386,3 +386,47 @@ export async function deleteDepartment(id: string): Promise<ActionResponse<boole
     }
   });
 }
+
+/**
+ * Add members to a department
+ */
+export async function addMembersToDepartment(
+  departmentId: string,
+  userIds: string[]
+): Promise<ActionResponse<boolean>> {
+  return withPermission({ department: ["update"], user: ["update"] }, async () => {
+    try {
+      if (!isValidObjectId(departmentId)) {
+        throw new ClientSafeError('ID phòng ban không hợp lệ');
+      }
+
+      const department = await Department.findById(departmentId).lean<{ _id: unknown }>().exec();
+      if (!department) {
+        throw new ClientSafeError('Không tìm thấy phòng ban');
+      }
+
+      if (!userIds.length) {
+        return true;
+      }
+
+      // Validate all user IDs
+      if (!userIds.every(isValidObjectId)) {
+        throw new ClientSafeError('Danh sách người dùng không hợp lệ');
+      }
+
+      // Update users
+      await User.updateMany(
+        { _id: { $in: userIds } },
+        { $set: { departmentId: new mongoose.Types.ObjectId(departmentId) } }
+      );
+
+      revalidatePath('/manage/departments');
+      revalidatePath('/manage/users');
+      return true;
+    } catch (error) {
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('Department', 'addMembersToDepartment', error, { departmentId, userCount: userIds.length });
+      throw new ClientSafeError('Không thể thêm nhân viên vào phòng ban. Vui lòng thử lại.');
+    }
+  });
+}

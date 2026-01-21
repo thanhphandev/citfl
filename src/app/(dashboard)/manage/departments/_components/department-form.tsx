@@ -101,6 +101,7 @@ export function DepartmentForm(props: DepartmentFormProps) {
     enabled: isOpen,
   });
 
+
   // Fetch user list for head selection
   const { data: users, isLoading: isLoadingUsers } = useQuery<
     ActionResponse<UserListItem[]>

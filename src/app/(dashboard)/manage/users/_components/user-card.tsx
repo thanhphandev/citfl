@@ -34,6 +34,8 @@ export function UserCard({ user }: UserCardProps) {
             <Image
               src={user.image}
               alt={user.name}
+              width={400}
+              height={400}
               className="h-12 w-12 rounded-full object-cover"
             />
           ) : (

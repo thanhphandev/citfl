@@ -26,6 +26,7 @@ interface DepartmentComboboxProps {
   disabled?: boolean;
   currentDepartmentId?: string;
   placeholder?: string;
+  id?: string;
 }
 
 /**
@@ -40,6 +41,7 @@ export function DepartmentCombobox({
   disabled = false,
   currentDepartmentId,
   placeholder = "Chọn đơn vị cấp trên...",
+  id,
 }: DepartmentComboboxProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -57,6 +59,7 @@ export function DepartmentCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
           variant="outline"
           role="combobox"
           aria-expanded={open}

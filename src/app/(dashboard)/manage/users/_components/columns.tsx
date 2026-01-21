@@ -38,6 +38,8 @@ export const columns: ColumnDef<UserClientSafe>[] = [
           <Image
             src={row.original.image}
             alt={row.original.name}
+            width={400}
+            height={400}
             className="h-8 w-8 rounded-full object-cover"
           />
         )}

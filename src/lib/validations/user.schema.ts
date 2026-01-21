@@ -10,12 +10,7 @@ export const userSchema = z.object({
     .max(100, "Tên không được vượt quá 100 ký tự")
     .trim(),
   email: z
-    .string()
-    .email("Email không hợp lệ")
-    .refine(
-      (email) => email.endsWith("@agu.edu.vn"),
-      "Vui lòng sử dụng email AGU (@agu.edu.vn)"
-    ),
+    .email("Email không hợp lệ"),
   password: z
     .string()
     .min(6, "Mật khẩu phải có ít nhất 6 ký tự")

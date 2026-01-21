@@ -6,7 +6,7 @@ export const statement = {
   category: ["create", "read", "update", "delete"],
   department: ["create", "read", "update", "delete"],
   kpi: ["create", "read", "update", "delete", "approve"],
-  user: ["create", "read", "update", "delete"],
+  user: ["create", "read", "update", "delete", "ban"],
 } as const;
 
 export const ac = createAccessControl(statement)
@@ -22,14 +22,14 @@ export const manager = ac.newRole({
   ...staff.statements,
   department: ["create", "update", "read"],
   kpi: ["create", "update", "approve"],
-  user: ["create", "read", "update"],
+  user: ["create", "read", "update", "ban"],
 })
 
 export const admin = ac.newRole({
   ...adminAc.statements,
   ...manager.statements,
   department: ["create", "read", "update", "delete"],
-  user: ["create", "read", "update", "delete"],
+  user: ["create", "read", "update", "delete", "ban"],
 })
 
 export type MutablePermissions = {

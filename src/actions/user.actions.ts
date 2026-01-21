@@ -6,6 +6,7 @@ import { User } from "@/models/User";
 import { Department } from "@/models/Department";
 import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { ClientSafeError } from "@/lib/errors";
 import { logActionError } from "@/lib/logger";
 import type {
@@ -30,14 +31,17 @@ interface PopulatedUser {
   emailVerified: boolean;
   image?: string;
   departmentId: { _id: mongoose.Types.ObjectId; name: string; code: string } | null;
+  role?: string;
+  banned?: boolean;
+  banReason?: string;
+  banExpires?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/** Session data from Better Auth */
-interface SessionData {
+/** User data from raw MongoDB query */
+interface UserData {
   role?: string;
-  banned?: boolean;
 }
 
 // ============================================================================
@@ -45,20 +49,22 @@ interface SessionData {
 // ============================================================================
 
 /**
- * Build session lookup map for batch processing
- * Solves N+1 query problem by fetching all sessions in one query
+ * Build user role lookup map for batch processing
+ * Fetches role data from user collection (Better Auth stores role in user table)
  */
-async function getSessionMap(userIds: string[]): Promise<Map<string, SessionData>> {
-  const sessionCollection = db.collection('session');
-  const sessions = await sessionCollection
-    .find({ userId: { $in: userIds } })
+async function getUserDataMap(userIds: string[]): Promise<Map<string, UserData>> {
+  const userCollection = db.collection('user');
+  const users = await userCollection
+    .find(
+      { _id: { $in: userIds.map(id => new mongoose.Types.ObjectId(id)) } },
+      { projection: { role: 1 } }
+    )
     .toArray();
 
-  const map = new Map<string, SessionData>();
-  for (const session of sessions) {
-    map.set(session.userId, {
-      role: session.role,
-      banned: session.banned,
+  const map = new Map<string, UserData>();
+  for (const user of users) {
+    map.set(String(user._id), {
+      role: user.role as string || 'staff',
     });
   }
   return map;
@@ -66,10 +72,11 @@ async function getSessionMap(userIds: string[]): Promise<Map<string, SessionData
 
 /**
  * Transform a single user to client-safe format
+ * Ban status is read from user document (Better Auth Admin schema)
  */
 function mapUserToClientSafe(
   user: PopulatedUser,
-  sessionData: SessionData = {}
+  userData: UserData = {}
 ): UserClientSafe {
   return {
     _id: String(user._id),
@@ -80,20 +87,22 @@ function mapUserToClientSafe(
     departmentId: user.departmentId ? String(user.departmentId._id) : null,
     departmentName: user.departmentId?.name,
     departmentCode: user.departmentId?.code,
-    role: sessionData.role || 'staff',
-    banned: sessionData.banned || false,
+    role: user.role || userData.role || 'staff',
+    banned: user.banned || false,
+    banReason: user.banReason,
+    banExpires: user.banExpires?.toISOString(),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
 }
 
 /**
- * Transform user with async session lookup (for single user operations)
+ * Transform user with async data lookup (for single user operations)
  */
-async function toClientSafeWithSession(user: PopulatedUser): Promise<UserClientSafe> {
-  const sessionMap = await getSessionMap([String(user._id)]);
-  const sessionData = sessionMap.get(String(user._id)) || {};
-  return mapUserToClientSafe(user, sessionData);
+async function toClientSafeWithUserData(user: PopulatedUser): Promise<UserClientSafe> {
+  const userDataMap = await getUserDataMap([String(user._id)]);
+  const userData = userDataMap.get(String(user._id)) || {};
+  return mapUserToClientSafe(user, userData);
 }
 
 /**
@@ -124,13 +133,13 @@ export async function getUsers(): Promise<ActionResponse<UserClientSafe[]>> {
         .lean<PopulatedUser[]>()
         .exec();
 
-      // Batch fetch session data (solves N+1)
+      // Batch fetch user data for role info (solves N+1)
       const userIds = users.map(u => String(u._id));
-      const sessionMap = await getSessionMap(userIds);
+      const userDataMap = await getUserDataMap(userIds);
 
       // Transform all users
       const safeUsers = users.map(user =>
-        mapUserToClientSafe(user, sessionMap.get(String(user._id)))
+        mapUserToClientSafe(user, userDataMap.get(String(user._id)))
       );
 
       return safeUsers;
@@ -206,7 +215,8 @@ export async function createUser(
           password: password || `AGU${Math.random().toString(36).slice(2, 10)}`,
           name: rest.name,
           role: role || 'staff',
-        }
+        },
+        headers: await headers(),
       });
 
       if (!result?.user) {
@@ -239,7 +249,7 @@ export async function createUser(
       }
 
       revalidatePath('/manage/users');
-      return await toClientSafeWithSession(populated);
+      return await toClientSafeWithUserData(populated);
     } catch (error) {
       if (error instanceof ClientSafeError) throw error;
       logActionError('User', 'createUser', error, { email: data.email });
@@ -301,7 +311,8 @@ export async function updateUser(
         body: {
           userId: id,
           data: { name: rest.name, email: rest.email }
-        }
+        },
+        headers: await headers(),
       });
 
       // Update additional fields
@@ -330,7 +341,7 @@ export async function updateUser(
       }
 
       revalidatePath('/manage/users');
-      return await toClientSafeWithSession(updatedUser);
+      return await toClientSafeWithUserData(updatedUser);
     } catch (error) {
       if (error instanceof ClientSafeError) throw error;
       logActionError('User', 'updateUser', error, { id });
@@ -354,7 +365,10 @@ export async function deleteUser(id: string): Promise<ActionResponse<boolean>> {
         throw new ClientSafeError('Không tìm thấy người dùng');
       }
 
-      await auth.api.removeUser({ body: { userId: id } });
+      await auth.api.removeUser({
+        body: { userId: id },
+        headers: await headers(),
+      });
 
       revalidatePath('/manage/users');
       return true;
@@ -391,7 +405,8 @@ export async function resetUserPassword(
       }
 
       await auth.api.setUserPassword({
-        body: { userId: id, newPassword: password }
+        body: { userId: id, newPassword: password },
+        headers: await headers(),
       });
 
       revalidatePath('/manage/users');
@@ -405,41 +420,84 @@ export async function resetUserPassword(
 }
 
 /**
- * Toggle user ban status
+ * Ban input parameters
  */
-export async function toggleUserBan(
-  id: string,
-  banned: boolean
+export interface BanUserInput {
+  userId: string;
+  banReason?: string;
+  banExpiresIn?: number; // seconds
+}
+
+/**
+ * Ban a user - prevents them from signing in and revokes all sessions
+ * Uses Better Auth Admin API
+ */
+export async function banUser(
+  input: BanUserInput
 ): Promise<ActionResponse<boolean>> {
-  return withPermission({ user: ["update"] }, async () => {
+  return withPermission({ user: ["ban"] }, async () => {
     try {
-      if (!isValidObjectId(id)) {
+      const { userId, banReason, banExpiresIn } = input;
+
+      if (!isValidObjectId(userId)) {
         throw new ClientSafeError('ID người dùng không hợp lệ');
       }
 
-      const user = await User.findById(id).lean<{ _id: unknown }>().exec();
+      const user = await User.findById(userId).lean<{ _id: unknown }>().exec();
       if (!user) {
         throw new ClientSafeError('Không tìm thấy người dùng');
       }
 
-      if (banned) {
-        await db.collection('session').updateMany(
-          { userId: id },
-          { $set: { banned: true, banReason: 'Bị khóa bởi quản trị viên', banExpiresAt: null } }
-        );
-      } else {
-        await db.collection('session').updateMany(
-          { userId: id },
-          { $unset: { banned: "", banReason: "", banExpiresAt: "" } }
-        );
-      }
+      // Use Better Auth Admin API to ban user
+      await auth.api.banUser({
+        body: {
+          userId,
+          banReason: banReason || 'Bị khóa bởi quản trị viên',
+          banExpiresIn: banExpiresIn, // undefined = permanent ban
+        },
+        headers: await headers(),
+      });
 
       revalidatePath('/manage/users');
       return true;
     } catch (error) {
       if (error instanceof ClientSafeError) throw error;
-      logActionError('User', 'toggleUserBan', error, { id, banned });
-      throw new ClientSafeError('Không thể thay đổi trạng thái người dùng. Vui lòng thử lại.');
+      logActionError('User', 'banUser', error, { userId: input.userId });
+      throw new ClientSafeError('Không thể khóa tài khoản. Vui lòng thử lại.');
+    }
+  });
+}
+
+/**
+ * Unban a user - allows them to sign in again
+ * Uses Better Auth Admin API
+ */
+export async function unbanUser(
+  userId: string
+): Promise<ActionResponse<boolean>> {
+  return withPermission({ user: ["ban"] }, async () => {
+    try {
+      if (!isValidObjectId(userId)) {
+        throw new ClientSafeError('ID người dùng không hợp lệ');
+      }
+
+      const user = await User.findById(userId).lean<{ _id: unknown }>().exec();
+      if (!user) {
+        throw new ClientSafeError('Không tìm thấy người dùng');
+      }
+
+      // Use Better Auth Admin API to unban user
+      await auth.api.unbanUser({
+        body: { userId },
+        headers: await headers(),
+      });
+
+      revalidatePath('/manage/users');
+      return true;
+    } catch (error) {
+      if (error instanceof ClientSafeError) throw error;
+      logActionError('User', 'unbanUser', error, { userId });
+      throw new ClientSafeError('Không thể mở khóa tài khoản. Vui lòng thử lại.');
     }
   });
 }
@@ -503,7 +561,8 @@ export async function bulkImportUsers(
               password: validData.password || `AGU${Math.random().toString(36).slice(2, 10)}`,
               name: validData.name,
               role: validData.role || 'staff',
-            }
+            },
+            headers: await headers(),
           });
 
           if (!authResult?.user) {
@@ -524,7 +583,7 @@ export async function bulkImportUsers(
             .exec();
 
           if (populated) {
-            const safeUser = await toClientSafeWithSession(populated);
+            const safeUser = await toClientSafeWithUserData(populated);
             result.created.push(safeUser);
             result.success++;
           }
