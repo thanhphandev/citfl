@@ -10,6 +10,8 @@ import {
   Building2,
   Settings,
   PlugIcon,
+  FolderTree,
+  CalendarDays,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
@@ -63,7 +65,14 @@ const navSections: NavSection[] = [
       { href: "/manage/kpi", icon: ClipboardEdit, label: "Quản lý KPI", roles: ["manager", "admin"] },
       { href: "/manage/users", icon: Users, label: "Quản lý Nhân viên", roles: ["admin"] },
       { href: "/manage/departments", icon: Building2, label: "Quản lý Phòng ban", roles: ["manager", "admin"] },
-      { href: "/manage/catalog", icon: BookMarked, label: "Thư viện KPI", roles: ["admin"] },
+    ],
+  },
+  {
+    label: "Thư viện",
+    items: [
+      { href: "/manage/kpi-templates", icon: BookMarked, label: "Mẫu KPI", roles: ["admin"] },
+      { href: "/manage/categories", icon: FolderTree, label: "Danh mục", roles: ["admin"] },
+      { href: "/manage/academic-years", icon: CalendarDays, label: "Niên khóa", roles: ["admin"] },
     ],
   },
   {

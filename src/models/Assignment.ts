@@ -46,4 +46,4 @@ const AssignmentSchema = new mongoose.Schema<IAssignment>(
     { timestamps: true }
 );
 
-export const Assignment = mongoose.model<IAssignment>("Assignment", AssignmentSchema);
+export const Assignment = mongoose.models.Assignment || mongoose.model<IAssignment>("Assignment", AssignmentSchema);

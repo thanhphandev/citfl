@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { UserClientSafe } from "@/types/user";
 import { ROLE_LABELS } from "@/constants/roles";
 import { CellAction } from "./cell-action";
+import Image from "next/image";
 
 interface UserCardProps {
   user: UserClientSafe;
@@ -26,13 +27,15 @@ export function UserCard({ user }: UserCardProps) {
   };
 
   return (
-    <Card className="hover:shadow-md transition-shadow">
+    <Card className="hover:shadow-md hover:border-primary/50 transition-all duration-300">
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <div className="flex items-center gap-3">
           {user.image ? (
-            <img
+            <Image
               src={user.image}
               alt={user.name}
+              width={400}
+              height={400}
               className="h-12 w-12 rounded-full object-cover"
             />
           ) : (
@@ -69,7 +72,7 @@ export function UserCard({ user }: UserCardProps) {
             </Badge>
           )}
         </div>
-        
+
         {user.departmentName && (
           <div className="flex items-center gap-2 text-sm">
             <Building2 className="h-4 w-4 text-muted-foreground" />
@@ -81,7 +84,7 @@ export function UserCard({ user }: UserCardProps) {
             </div>
           </div>
         )}
-        
+
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Calendar className="h-4 w-4" />
           <span>

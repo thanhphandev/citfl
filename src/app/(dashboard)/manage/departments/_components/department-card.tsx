@@ -16,7 +16,7 @@ interface DepartmentCardProps {
  */
 export function DepartmentCard({ department }: DepartmentCardProps) {
   return (
-    <Card className="relative hover:shadow-md transition-shadow">
+    <Card className="relative hover:shadow-md hover:border-primary/50 transition-all duration-300">
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
@@ -28,7 +28,7 @@ export function DepartmentCard({ department }: DepartmentCardProps) {
           <CellAction data={department} />
         </div>
       </CardHeader>
-      
+
       <CardContent className="space-y-3">
         {/* Parent Department */}
         {department.parentName && (

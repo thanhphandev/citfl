@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,12 +31,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { userSchema } from "@/lib/validations/user.schema";
-import { UserFormValues, UserClientSafe } from "@/types/user";
+import { userSchema, UserFormValues } from "@/lib/validations/user.schema";
+import { UserClientSafe } from "@/types/user";
 import { createUser, updateUser } from "@/actions/user.actions";
 import { getDepartmentsList } from "@/actions/department.actions";
 import { DepartmentCombobox } from "@/components/shared/department-combobox";
 import { ROLE_LABELS } from "@/constants/roles";
+import { ActionResponse } from "@/lib/auth-helper";
+import { DepartmentListItem } from "@/types/department";
 
 interface UserFormProps {
   open: boolean;
@@ -45,25 +49,26 @@ interface UserFormProps {
 export function UserForm({ open, onClose, initialData }: UserFormProps) {
   const queryClient = useQueryClient();
 
+  const [isUploading, setIsUploading] = useState(false);
   const form = useForm<UserFormValues>({
     resolver: zodResolver(userSchema),
     defaultValues: {
       name: initialData?.name || "",
       email: initialData?.email || "",
-      password: "",
+      password: "CITFL@2026",
       departmentId: initialData?.departmentId || "",
-      role: initialData?.role || "staff",
+      role: (initialData?.role as "staff" | "manager" | "admin") || "staff",
       image: initialData?.image || "",
     },
   });
 
-  // Fetch departments for combobox
-  const { data: departmentsData } = useQuery({
-    queryKey: ["departments-list"],
-    queryFn: () => getDepartmentsList(),
+  // Fetch department list for parent selection
+  const { data: departments, isLoading: isLoadingDepartments } = useQuery<
+    ActionResponse<DepartmentListItem[]>
+  >({
+    queryKey: ["departmentsList"],
+    queryFn: getDepartmentsList,
   });
-
-  const departments = Array.isArray(departmentsData) ? departmentsData : [];
 
   const mutation = useMutation({
     mutationFn: (data: UserFormValues) => {
@@ -179,7 +184,7 @@ export function UserForm({ open, onClose, initialData }: UserFormProps) {
                   <FormLabel>Đơn vị</FormLabel>
                   <FormControl>
                     <DepartmentCombobox
-                      departments={departments}
+                      departments={departments?.data ?? []}
                       value={field.value || ""}
                       onChange={field.onChange}
                       currentDepartmentId={undefined}
@@ -223,14 +228,64 @@ export function UserForm({ open, onClose, initialData }: UserFormProps) {
               name="image"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>URL ảnh đại diện</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="url"
-                      placeholder="https://example.com/avatar.jpg"
-                      {...field}
-                    />
-                  </FormControl>
+                  <FormLabel>Ảnh đại diện</FormLabel>
+                  <div className="flex items-center gap-4">
+                    {field.value && (
+                      <div className="relative h-16 w-16 overflow-hidden rounded-full border">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={field.value}
+                          alt="Avatar preview"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <FormControl>
+                      <div className="flex-1">
+                        <Input
+                          type="file"
+                          accept="image/*"
+                          disabled={isUploading || mutation.isPending}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              setIsUploading(true);
+                              try {
+                                const formData = new FormData();
+                                formData.append("file", file);
+                                const res = await fetch("/api/upload", {
+                                  method: "POST",
+                                  body: formData,
+                                });
+
+                                if (!res.ok) throw new Error("Upload failed");
+
+                                const data = await res.json();
+                                field.onChange(data.url);
+                                toast.success("Đã tải ảnh lên thành công");
+                              } catch (error) {
+                                toast.error("Tải ảnh thất bại");
+                                console.error(error);
+                              } finally {
+                                setIsUploading(false);
+                              }
+                            }
+                          }}
+                        />
+                        {field.value && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="mt-1 h-auto p-0 text-xs text-destructive hover:text-destructive/90"
+                            onClick={() => field.onChange("")}
+                          >
+                            Xóa ảnh
+                          </Button>
+                        )}
+                      </div>
+                    </FormControl>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}

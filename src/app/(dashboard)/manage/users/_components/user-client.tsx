@@ -2,32 +2,53 @@
 
 import { useState, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, AlertCircle, Upload, LayoutGrid, Table as TableIcon } from "lucide-react";
+import { Plus, Upload, Users, Search } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DataTable } from "@/components/shared/data-table";
+import { Input } from "@/components/ui/input";
+import { getUsers } from "@/actions/user.actions";
 import { columns } from "./columns";
+import { DataTable } from "@/components/shared/data-table";
 import { UserCard } from "./user-card";
 import { UserSkeleton, UserCardSkeleton } from "./user-skeleton";
-import { getUsers } from "@/actions/user.actions";
+import { PageHeader } from "@/components/shared/page-header";
+import { ViewToggle } from "@/components/shared/view-toggle";
+import { ErrorState } from "@/components/shared/error-state";
 import type { UserClientSafe } from "@/types/user";
 
 // Dynamic imports for heavy modal components
 const UserForm = lazy(() => import("./user-form").then(mod => ({ default: mod.UserForm })));
 const BulkImportDialog = lazy(() => import("./bulk-import-dialog").then(mod => ({ default: mod.BulkImportDialog })));
 
-type ViewMode = "table" | "card";
+const containerVariants = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1
+    }
+  }
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  show: { opacity: 1, y: 0 }
+};
 
 export function UserClient() {
   const [openForm, setOpenForm] = useState(false);
   const [openImport, setOpenImport] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>("table");
+  const [searchTerm, setSearchTerm] = useState("");
 
-  const { data: usersData, isLoading, error } = useQuery({
+  const searchParams = useSearchParams();
+  const viewMode = (searchParams.get("view") as "table" | "card") || "table";
+
+  const { data: usersData, isLoading, error, refetch } = useQuery({
     queryKey: ["users"],
     queryFn: () => getUsers(),
+    staleTime: 30000,
   });
 
   if (isLoading) {
@@ -36,59 +57,84 @@ export function UserClient() {
 
   if (error) {
     return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertDescription>
-          {error instanceof Error ? error.message : "Có lỗi xảy ra khi tải dữ liệu"}
-        </AlertDescription>
-      </Alert>
+      <ErrorState
+        title="Đã xảy ra lỗi khi tải danh sách người dùng"
+        error={error}
+        onRetry={refetch}
+      />
     );
   }
 
+  const users = usersData?.data || [];
+  const filteredUsers = users.filter((user: UserClientSafe) =>
+    user.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    user.email?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      <PageHeader
+        heading="Quản lý Người dùng"
+        text="Quản lý danh sách người dùng và tài khoản trong hệ thống."
+      >
         <div className="flex items-center gap-2">
-          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-            <TabsList>
-              <TabsTrigger value="table">
-                <TableIcon className="h-4 w-4 mr-2" />
-                Bảng
-              </TabsTrigger>
-              <TabsTrigger value="card">
-                <LayoutGrid className="h-4 w-4 mr-2" />
-                Thẻ
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <Button variant="outline" onClick={() => setOpenImport(true)}>
-            <Upload className="mr-2 h-4 w-4" />
-            Nhập file
-          </Button>
-          <Button onClick={() => setOpenForm(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Thêm mới
-          </Button>
-        </div>
-      </div>
+          <Suspense fallback={<Button variant="outline" disabled>...</Button>}>
+            <Button variant="outline" onClick={() => setOpenImport(true)}>
+              <Upload className="mr-2 h-4 w-4" />
+              Nhập file
+            </Button>
+          </Suspense>
 
-      {viewMode === "table" ? (
-        <DataTable columns={columns} data={usersData?.data ?? []} searchKey="name" />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {usersData?.data?.map((user: UserClientSafe) => (
-            <UserCard key={user._id} user={user} />
-          ))}
-          {usersData?.data?.length === 0 && (
-            <div className="col-span-full text-center py-12 text-muted-foreground">
-              Hiện không có người dùng nào trong hệ thống.
-            </div>
-          )}
+          <Suspense fallback={<Button disabled>...</Button>}>
+            <Button onClick={() => setOpenForm(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Thêm mới
+            </Button>
+          </Suspense>
         </div>
-      )}
+        <ViewToggle defaultView="table" />
+      </PageHeader>
 
-      <UserForm open={openForm} onClose={() => setOpenForm(false)} />
-      <BulkImportDialog open={openImport} onClose={() => setOpenImport(false)} />
+      <AnimatePresence mode="wait">
+        {viewMode === "table" ? (
+          <motion.div
+            key="table"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+          >
+            <DataTable columns={columns} data={filteredUsers} searchKey="name" />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="card"
+            variants={containerVariants}
+            initial="hidden"
+            animate="show"
+            exit={{ opacity: 0 }}
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+          >
+            {filteredUsers.map((user: UserClientSafe) => (
+              <motion.div key={user._id} variants={itemVariants}>
+                <UserCard user={user} />
+              </motion.div>
+            ))}
+            {filteredUsers.length === 0 && (
+              <div className="col-span-full flex flex-col items-center justify-center p-12 text-center text-muted-foreground bg-muted/20 rounded-lg border-2 border-dashed">
+                <Users className="h-12 w-12 mb-4 opacity-50" />
+                <h3 className="text-lg font-medium">Không tìm thấy người dùng</h3>
+                <p>Thử thay đổi từ khóa tìm kiếm hoặc thêm người dùng mới.</p>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <Suspense>
+        <UserForm open={openForm} onClose={() => setOpenForm(false)} />
+        <BulkImportDialog open={openImport} onClose={() => setOpenImport(false)} />
+      </Suspense>
     </div>
   );
 }

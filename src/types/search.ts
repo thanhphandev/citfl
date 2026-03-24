@@ -1,4 +1,13 @@
-// Export types for global search
+/**
+ * Search Types - Types for global search functionality
+ */
+
+import type { ComponentType } from 'react';
+
+// ============================================================================
+// SEARCH TYPES
+// ============================================================================
+
 export type SearchCategory =
   | "Điều hướng"
   | "KPI"
@@ -12,7 +21,7 @@ export type SearchResult = {
   id: string;
   title: string;
   description?: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
   href: string;
   category: SearchCategory;
   keywords?: string[];

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { CellAction } from "./cell-action";
 import { ROLE_LABELS } from "@/constants/roles";
 import { format } from "date-fns";
+import Image from "next/image";
 
 export const columns: ColumnDef<UserClientSafe>[] = [
   {
@@ -34,9 +35,11 @@ export const columns: ColumnDef<UserClientSafe>[] = [
     cell: ({ row }) => (
       <div className="flex items-center gap-2">
         {row.original.image && (
-          <img
+          <Image
             src={row.original.image}
             alt={row.original.name}
+            width={400}
+            height={400}
             className="h-8 w-8 rounded-full object-cover"
           />
         )}
@@ -84,7 +87,7 @@ export const columns: ColumnDef<UserClientSafe>[] = [
     cell: ({ row }) => {
       const role = row.original.role;
       const roleLabel = ROLE_LABELS[role] || role;
-      
+
       const roleColors: Record<string, string> = {
         admin: "destructive",
         manager: "default",

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Edit, MoreHorizontal, Trash, Loader2 } from "lucide-react";
+import { Edit, MoreHorizontal, Trash, Loader2, Users } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DepartmentForm } from "./department-form";
+import { AddMemberDialog } from "./add-member-dialog";
 import { deleteDepartment } from "@/actions/department.actions";
 import type { DepartmentClientSafe } from "@/types/department";
 
@@ -35,13 +36,14 @@ interface CellActionProps {
 export const CellAction: React.FC<CellActionProps> = ({ data }) => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isAlertOpen, setIsAlertOpen] = useState(false);
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
   const queryClient = useQueryClient();
 
   const { mutate: performDelete } = useMutation({
     mutationFn: async () => {
       setIsDeleting(true);
       const result = await deleteDepartment(data._id);
-      
+
       if (!result.success) {
         throw new Error(result.error || "Lỗi không xác định");
       }
@@ -73,7 +75,7 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Hành động</DropdownMenuLabel>
-            
+
             {/* Nút Edit (Trigger cho Form) */}
             <DepartmentForm
               mode="update"
@@ -83,6 +85,21 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
                 <Edit className="mr-2 h-4 w-4" /> Sửa
               </DropdownMenuItem>
             </DepartmentForm>
+
+            {/* Nút Add Member (Trigger cho Dialog) */}
+            <AddMemberDialog
+              departmentId={data._id}
+              departmentName={data.name}
+              open={isAddMemberOpen}
+              onOpenChange={setIsAddMemberOpen}
+            >
+              <DropdownMenuItem onSelect={(e) => {
+                e.preventDefault();
+                setIsAddMemberOpen(true);
+              }}>
+                <Users className="mr-2 h-4 w-4" /> Thêm nhân viên
+              </DropdownMenuItem>
+            </AddMemberDialog>
 
             {/* Nút Delete (Trigger cho Alert) */}
             <AlertDialogTrigger asChild>

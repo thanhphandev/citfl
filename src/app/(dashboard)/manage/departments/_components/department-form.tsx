@@ -12,10 +12,10 @@ import {
 } from "@/lib/validations/department.schema";
 import {
   getDepartmentsList,
-  getUsersList,
   createDepartment,
   updateDepartment,
 } from "@/actions/department.actions";
+import { getUsersList } from "@/actions/user.actions";
 import {
   Dialog,
   DialogContent,
@@ -46,14 +46,14 @@ import type {
 
 type DepartmentFormProps =
   | {
-      mode: "create";
-      children: React.ReactNode;
-    }
+    mode: "create";
+    children: React.ReactNode;
+  }
   | {
-      mode: "update";
-      department: DepartmentClientSafe;
-      children: React.ReactNode;
-    };
+    mode: "update";
+    department: DepartmentClientSafe;
+    children: React.ReactNode;
+  };
 
 export function DepartmentForm(props: DepartmentFormProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -100,6 +100,7 @@ export function DepartmentForm(props: DepartmentFormProps) {
     queryFn: getDepartmentsList,
     enabled: isOpen,
   });
+
 
   // Fetch user list for head selection
   const { data: users, isLoading: isLoadingUsers } = useQuery<
