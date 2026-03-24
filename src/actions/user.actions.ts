@@ -49,28 +49,6 @@ interface UserData {
 // ============================================================================
 
 /**
- * Build user role lookup map for batch processing
- * Fetches role data from user collection (Better Auth stores role in user table)
- */
-async function getUserDataMap(userIds: string[]): Promise<Map<string, UserData>> {
-  const userCollection = db.collection('user');
-  const users = await userCollection
-    .find(
-      { _id: { $in: userIds.map(id => new mongoose.Types.ObjectId(id)) } },
-      { projection: { role: 1 } }
-    )
-    .toArray();
-
-  const map = new Map<string, UserData>();
-  for (const user of users) {
-    map.set(String(user._id), {
-      role: user.role as string || 'staff',
-    });
-  }
-  return map;
-}
-
-/**
  * Transform a single user to client-safe format
  * Ban status is read from user document (Better Auth Admin schema)
  */
@@ -100,9 +78,7 @@ function mapUserToClientSafe(
  * Transform user with async data lookup (for single user operations)
  */
 async function toClientSafeWithUserData(user: PopulatedUser): Promise<UserClientSafe> {
-  const userDataMap = await getUserDataMap([String(user._id)]);
-  const userData = userDataMap.get(String(user._id)) || {};
-  return mapUserToClientSafe(user, userData);
+  return mapUserToClientSafe(user, { role: user.role });
 }
 
 /**
@@ -120,11 +96,20 @@ function isValidObjectId(id: string): boolean {
  * Get all users with populated references
  * Uses aggregation-style batch loading to avoid N+1 queries
  */
-export async function getUsers(): Promise<ActionResponse<UserClientSafe[]>> {
+export async function getUsers(filters?: { departmentId?: string }): Promise<ActionResponse<UserClientSafe[]>> {
   return withPermission({ user: ["read"] }, async () => {
     try {
+      // Build query
+      const query: Record<string, unknown> = {};
+      if (filters?.departmentId) {
+        if (!mongoose.Types.ObjectId.isValid(filters.departmentId)) {
+          return [];
+        }
+        query.departmentId = new mongoose.Types.ObjectId(filters.departmentId);
+      }
+
       // Fetch all users with department populated
-      const users = await User.find()
+      const users = await User.find(query)
         .populate<{ departmentId: PopulatedUser['departmentId'] }>(
           "departmentId",
           "name code"
@@ -133,13 +118,9 @@ export async function getUsers(): Promise<ActionResponse<UserClientSafe[]>> {
         .lean<PopulatedUser[]>()
         .exec();
 
-      // Batch fetch user data for role info (solves N+1)
-      const userIds = users.map(u => String(u._id));
-      const userDataMap = await getUserDataMap(userIds);
-
       // Transform all users
       const safeUsers = users.map(user =>
-        mapUserToClientSafe(user, userDataMap.get(String(user._id)))
+        mapUserToClientSafe(user, { role: user.role })
       );
 
       return safeUsers;
